@@ -5,36 +5,67 @@ export function brl(value: number | string | null | undefined): string {
 
 export function dt(value: string | null | undefined): string {
   if (!value) return "—";
-  return new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+  try {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+  } catch {
+    return "—";
+  }
 }
 
 export function hm(value: string | null | undefined): string {
   if (!value) return "—";
-  return new Date(value).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  try {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "—";
+  }
 }
 
 export function countdown(target: string | null | undefined, now: number): string {
   if (!target) return "—";
-  const diff = new Date(target).getTime() - now;
-  if (diff <= 0) return "00:00:00";
-  const s = Math.floor(diff / 1000);
-  const pad = (v: number) => String(v).padStart(2, "0");
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+  try {
+    const d = new Date(target);
+    if (isNaN(d.getTime())) return "—";
+    const diff = d.getTime() - now;
+    if (diff <= 0) return "00:00:00";
+    const s = Math.floor(diff / 1000);
+    const pad = (v: number) => String(v).padStart(2, "0");
+    return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+  } catch {
+    return "—";
+  }
 }
 
 export function relative(value: string | null | undefined): string {
   if (!value) return "nunca";
-  const diff = Date.now() - new Date(value).getTime();
-  const s = Math.floor(diff / 1000);
-  if (s < 60) return `há ${s}s`;
-  if (s < 3600) return `há ${Math.floor(s / 60)}min`;
-  if (s < 86400) return `há ${Math.floor(s / 3600)}h`;
-  return `há ${Math.floor(s / 86400)}d`;
+  try {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return "nunca";
+    const diff = Date.now() - d.getTime();
+    const s = Math.floor(diff / 1000);
+    if (s < 60) return `há ${s}s`;
+    if (s < 3600) return `há ${Math.floor(s / 60)}min`;
+    if (s < 86400) return `há ${Math.floor(s / 3600)}h`;
+    return `há ${Math.floor(s / 86400)}d`;
+  } catch {
+    return "nunca";
+  }
 }
 
-/** Identificador de requisição do cliente — base da idempotência. */
+/** Identificador de requisição do cliente — base da idempotência com fallback seguro. */
 export function clientRequestId(): string {
-  return `req_${crypto.randomUUID()}`;
+  try {
+    if (typeof crypto !== "undefined" && crypto.randomUUID) {
+      return `req_${crypto.randomUUID()}`;
+    }
+    return `req_${Math.random().toString(36).substring(2, 15)}`;
+  } catch {
+    return `req_${Date.now()}`;
+  }
 }
 
 /** Mapeia códigos de erro do backend para mensagens de operação. */
@@ -51,7 +82,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_GROUP: "Grupo fora do intervalo configurado.",
   INVALID_POSITION: "Posição inválida.",
   MODALITY_NOT_AUTHORIZED: "Modalidade não habilitada para esta jurisdição.",
-  TERMINAL_BLOCKED: "Terminal bloqueado.",
+  TERMINAL_BLOCKED: "Terminal blocked.",
   TERMINAL_NOT_FOUND: "Terminal não encontrado.",
   FORBIDDEN: "Você não tem permissão para esta operação.",
   INVALID_STATE: "Operação inválida para o estado atual do concurso.",

@@ -102,5 +102,5 @@ export function money(value: number): string {
 }
 
 export function shortHash(hash: string, size = 16): string {
-  return hash.slice(0, size).toUpperCase();
+  return hash?.slice(0, size).toUpperCase();
 }
