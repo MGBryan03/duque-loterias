@@ -1,0 +1,456 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Check, Printer, RotateCcw, Timer, WifiOff } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { AppShell } from "@/components/AppShell";
+import { StatusPill } from "@/components/StatusPill";
+import { ReceiptPreview } from "@/components/ReceiptPreview";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { brl, clientRequestId, countdown, dt, friendlyError } from "@/lib/format";
+import { PrinterFactory } from "@/lib/printers/printer_factory";
+import type { ReceiptLayout } from "@/lib/printers/printer_service";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/pdv")({
+  head: () => ({
+    meta: [
+      { title: "PDV — emissão de bilhetes — Sorteios Core" },
+      {
+        name: "description",
+        content:
+          "Ponto de venda simulando o terminal POS: escolha concurso, monte a aposta e emita o bilhete com QR Code.",
+      },
+      { property: "og:title", content: "PDV — emissão de bilhetes" },
+      {
+        property: "og:description",
+        content: "Emissão rápida de bilhetes com validação no servidor e impressão térmica simulada.",
+      },
+    ],
+  }),
+  component: PdvPage,
+});
+
+type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR";
+
+function PdvPage() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(i);
+  }, []);
+
+  const [terminalId, setTerminalId] = useState<string>("");
+  const [drawId, setDrawId] = useState<string>("");
+  const [numbers, setNumbers] = useState<number[]>([]);
+  const [betType, setBetType] = useState<TraditionalType>("MILHAR");
+  const [numberText, setNumberText] = useState("");
+  const [group, setGroup] = useState("1");
+  const [position, setPosition] = useState("1");
+  const [amount, setAmount] = useState("2.50");
+  const [requestId, setRequestId] = useState(() => clientRequestId());
+  const [receipt, setReceipt] = useState<{ layout: ReceiptLayout; qr: string } | null>(null);
+
+  const terminals = useQuery({
+    queryKey: ["pdv-terminals"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("terminals")
+        .select("id,code,name,status,sdk_code,retailer_id, retailers(name)")
+        .order("code");
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const draws = useQuery({
+    queryKey: ["pdv-draws"],
+    refetchInterval: 20000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("draws")
+        .select("*, lottery_types(*)")
+        .eq("status", "OPEN")
+        .order("close_at");
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  useEffect(() => {
+    if (!terminalId && terminals.data?.length) setTerminalId(terminals.data[0]!.id);
+  }, [terminals.data, terminalId]);
+  useEffect(() => {
+    if (!drawId && draws.data?.length) setDrawId(draws.data[0]!.id);
+  }, [draws.data, drawId]);
+
+  const terminal = terminals.data?.find((t) => t.id === terminalId);
+  const draw = draws.data?.find((d) => d.id === drawId);
+  const lottery = draw?.lottery_types as
+    | {
+        code: string;
+        name: string;
+        engine: string;
+        config: Record<string, unknown>;
+        min_amount: number;
+        max_amount: number;
+        legally_authorized: boolean;
+      }
+    | undefined;
+
+  const cfg = (lottery?.config ?? {}) as {
+    min?: number;
+    max?: number;
+    select?: number;
+    positions?: { min: number; max: number };
+    types?: Record<string, { digits?: number; min?: number; max?: number }>;
+  };
+
+  useEffect(() => {
+    setNumbers([]);
+    setNumberText("");
+  }, [drawId]);
+
+  const betData = useMemo(() => {
+    if (!lottery) return null;
+    if (lottery.engine === "NUMERIC_SELECT")
+      return { game: lottery.code, numbers: [...numbers].sort((a, b) => a - b) };
+    if (betType === "GRUPO")
+      return {
+        game: lottery.code,
+        type: "GRUPO",
+        group: Number(group),
+        position: Number(position),
+      };
+    return {
+      game: lottery.code,
+      type: betType,
+      number: numberText,
+      position: Number(position),
+    };
+  }, [lottery, numbers, betType, group, numberText, position]);
+
+  const betSummary = useMemo(() => {
+    if (!betData) return [];
+    if ("numbers" in betData) return [(betData.numbers as number[]).map((n) => String(n).padStart(2, "0")).join(" - ")];
+    if (betData.type === "GRUPO")
+      return [`GRUPO ${String(betData.group).padStart(2, "0")}`, `Prêmio ${betData.position}`];
+    return [`${betData.type} ${betData.number}`, `Prêmio ${betData.position}`];
+  }, [betData]);
+
+  const emit = useMutation({
+    mutationFn: async () => {
+      if (!draw || !terminal || !betData) throw new Error("Selecione terminal e concurso");
+      const { data, error } = await supabase.rpc("create_ticket", {
+        _draw_id: draw.id,
+        _terminal_id: terminal.id,
+        _bet_data: betData,
+        _amount: Number(amount),
+        _client_request_id: requestId,
+      });
+      if (error) throw error;
+      return data as unknown as {
+        id: string;
+        ticket_number: string;
+        verification_code: string;
+        security_hash: string;
+        issued_at: string;
+        amount: number;
+      };
+    },
+    onSuccess: async (ticket) => {
+      const printer = PrinterFactory.create(terminal?.sdk_code);
+      await printer.initialize();
+      const layout = await printer.printTicket({
+        ticketNumber: ticket.ticket_number,
+        verificationCode: ticket.verification_code,
+        securityHash: ticket.security_hash,
+        drawCode: draw!.code,
+        lotteryName: lottery!.name,
+        betSummary,
+        amount: Number(ticket.amount),
+        issuedAt: dt(ticket.issued_at),
+        retailerName: (terminal?.retailers as { name: string } | null)?.name ?? "Revendedor",
+        terminalCode: terminal?.code ?? "—",
+        drawAt: dt(draw!.draw_at),
+      });
+      setReceipt({
+        layout,
+        qr: `${window.location.origin}/verify?c=${ticket.verification_code}`,
+      });
+      toast.success(`Bilhete ${ticket.ticket_number} emitido`);
+    },
+    onError: (e: Error) => toast.error(friendlyError(e.message)),
+  });
+
+  function reset() {
+    setNumbers([]);
+    setNumberText("");
+    setReceipt(null);
+    setRequestId(clientRequestId());
+  }
+
+  const closingIn = countdown(draw?.close_at, now);
+  const closed = draw ? new Date(draw.close_at).getTime() <= now : false;
+
+  return (
+    <AppShell
+      title="PDV — emissão de bilhetes"
+      subtitle="Validação definitiva no servidor. O relógio da tela é apenas informativo."
+      actions={
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={reset}>
+          <RotateCcw className="size-3.5" aria-hidden /> Nova operação
+        </Button>
+      }
+    >
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        {/* ESQUERDA — montagem da aposta */}
+        <div className="space-y-4">
+          <div className="panel space-y-4 p-5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Terminal</Label>
+                <Select value={terminalId} onValueChange={setTerminalId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione o terminal" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(terminals.data ?? []).map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.code} — {t.sdk_code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Concurso</Label>
+                <Select value={drawId} onValueChange={setDrawId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione o concurso" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(draws.data ?? []).map((d) => (
+                      <SelectItem key={d.id} value={d.id}>
+                        {d.code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {lottery && !lottery.legally_authorized ? (
+              <p className="rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
+                Esta modalidade não está habilitada para a jurisdição atual. O servidor recusará a
+                emissão até que a autorização seja registrada.
+              </p>
+            ) : null}
+          </div>
+
+          {lottery?.engine === "NUMERIC_SELECT" ? (
+            <div className="panel p-5">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                <h2 className="truncate text-sm font-semibold">
+                  {lottery.name} — escolha {cfg.select} dezenas
+                </h2>
+                <span className="shrink-0 font-mono text-sm text-primary">
+                  {numbers.length}/{cfg.select}
+                </span>
+              </div>
+              <div className="mt-4 grid grid-cols-6 gap-1.5 sm:grid-cols-10">
+                {Array.from(
+                  { length: (cfg.max ?? 60) - (cfg.min ?? 1) + 1 },
+                  (_, i) => (cfg.min ?? 1) + i,
+                ).map((n) => {
+                  const on = numbers.includes(n);
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setNumbers((prev) =>
+                          prev.includes(n)
+                            ? prev.filter((x) => x !== n)
+                            : prev.length >= (cfg.select ?? 6)
+                              ? prev
+                              : [...prev, n],
+                        )
+                      }
+                      className={cn(
+                        "aspect-square rounded-md border text-xs font-semibold tabular-nums transition-colors",
+                        on
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-secondary text-secondary-foreground hover:border-primary/50",
+                      )}
+                    >
+                      {String(n).padStart(2, "0")}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {lottery?.engine === "TRADITIONAL" ? (
+            <div className="panel space-y-4 p-5">
+              <h2 className="text-sm font-semibold">{lottery.name}</h2>
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(cfg.types ?? {}) as TraditionalType[]).map((t) => (
+                  <Button
+                    key={t}
+                    type="button"
+                    size="sm"
+                    variant={betType === t ? "default" : "outline"}
+                    onClick={() => {
+                      setBetType(t);
+                      setNumberText("");
+                    }}
+                  >
+                    {t}
+                  </Button>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {betType === "GRUPO" ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="grp">
+                      Grupo ({cfg.types?.["GRUPO"]?.min}–{cfg.types?.["GRUPO"]?.max})
+                    </Label>
+                    <Input
+                      id="grp"
+                      inputMode="numeric"
+                      value={group}
+                      onChange={(e) => setGroup(e.target.value.replace(/\D/g, ""))}
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="num">
+                      Número ({cfg.types?.[betType]?.digits} dígitos)
+                    </Label>
+                    <Input
+                      id="num"
+                      inputMode="numeric"
+                      className="font-mono text-lg tracking-[0.4em]"
+                      maxLength={cfg.types?.[betType]?.digits ?? 4}
+                      value={numberText}
+                      onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
+                    />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="pos">
+                    Prêmio / posição ({cfg.positions?.min}–{cfg.positions?.max})
+                  </Label>
+                  <Input
+                    id="pos"
+                    inputMode="numeric"
+                    value={position}
+                    onChange={(e) => setPosition(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* DIREITA — resumo e emissão */}
+        <div className="space-y-4">
+          <div className="panel space-y-3 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Resumo</h2>
+              {draw ? <StatusPill status={draw.status} /> : null}
+            </div>
+
+            {draw ? (
+              <div className="rounded-lg border border-border bg-muted/40 p-3">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Timer className="size-3.5" aria-hidden /> Apostas encerram em
+                </p>
+                <p
+                  className={cn(
+                    "stat-value mt-1 font-mono text-2xl font-semibold",
+                    closed ? "text-destructive" : "text-primary",
+                  )}
+                >
+                  {closingIn}
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Sorteio em {dt(draw.draw_at)}
+                </p>
+              </div>
+            ) : null}
+
+            <div className="space-y-1 text-sm">
+              {betSummary.map((b, i) => (
+                <p key={i} className="font-mono text-primary">
+                  {b || "—"}
+                </p>
+              ))}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="amt">Valor da aposta</Label>
+              <Input
+                id="amt"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(",", "."))}
+              />
+              {lottery ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Limites: {brl(lottery.min_amount)} a {brl(lottery.max_amount)}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="rounded-md border border-border p-3">
+              <p className="text-xs text-muted-foreground">Total</p>
+              <p className="stat-value text-xl font-semibold">{brl(Number(amount) || 0)}</p>
+            </div>
+
+            <Button
+              className="w-full gap-2"
+              size="lg"
+              disabled={emit.isPending || !draw || !terminal}
+              onClick={() => emit.mutate()}
+            >
+              <Check className="size-4" aria-hidden />
+              {emit.isPending ? "Enviando…" : "Confirmar e emitir"}
+            </Button>
+
+            <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+              <WifiOff className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              Sem confirmação do servidor, nenhum bilhete é considerado válido. Não há emissão
+              offline.
+            </p>
+            <p className="break-all font-mono text-[10px] text-muted-foreground">
+              idempotência: {requestId}
+            </p>
+          </div>
+
+          {receipt ? (
+            <div className="panel space-y-3 p-5">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <Printer className="size-4 text-primary" aria-hidden /> Bilhete emitido
+              </h2>
+              <ReceiptPreview layout={receipt.layout} qrPayload={receipt.qr} />
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </AppShell>
+  );
+}
