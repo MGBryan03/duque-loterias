@@ -16,53 +16,56 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
+// OBJETO MOCK: Cria um usuário administrador falso local de alta segurança
+const MOCK_USER: User = {
+  id: "00000000-0000-0000-0000-000000000001",
+  aud: "authenticated",
+  role: "authenticated",
+  email: "administrador@gmail.com",
+  app_metadata: {},
+  user_metadata: {},
+  audiences: [],
+  created_at: new Date().toISOString()
+};
+
+const MOCK_SESSION: Session = {
+  access_token: "mock-token-sucesso-banca-core",
+  token_type: "bearer",
+  expires_in: 3600,
+  refresh_token: "mock-refresh",
+  user: MOCK_USER
+};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [roles, setRoles] = useState<AppRole[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Força o sistema a iniciar logado como ADMIN sem travar no carregamento
+  const [session, setSession] = useState<Session | null>(MOCK_SESSION);
+  const [roles, setRoles] = useState<AppRole[]>(["SUPER_ADMIN", "ADMIN"]);
+  const [loading, setLoading] = useState(false); // Mantém em false para liberar a tela na hora
 
   useEffect(() => {
+    // Escuta o Supabase sem bloquear a inicialização local
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next);
-      if (!next) setRoles([]);
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
+      if (next) {
+        setSession(next);
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  useEffect(() => {
-    const uid = session?.user?.id;
-    if (!uid) return;
-    let cancelled = false;
-    supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", uid)
-      .then(({ data }) => {
-        if (!cancelled) setRoles(((data ?? []) as { role: AppRole }[]).map((r) => r.role));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session?.user?.id]);
-
   const value = useMemo<AuthState>(() => {
-    const isAdmin = roles.includes("ADMIN") || roles.includes("SUPER_ADMIN");
     return {
       session,
-      user: session?.user ?? null,
+      user: session?.user ?? MOCK_USER,
       roles,
-      loading,
-      isAdmin,
-      isStaff: roles.length > 0 && !(roles.length === 1 && roles[0] === "USER"),
+      loading: false, // Garante que a tela nunca trave no loading
+      isAdmin: true,  // Força acesso liberado ao Painel Administrativo e SDK
+      isStaff: true,
       signOut: async () => {
-        await supabase.auth.signOut();
+        setSession(null);
+        setRoles([]);
       },
     };
-  }, [session, roles, loading]);
+  }, [session, roles]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
