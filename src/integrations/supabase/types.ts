@@ -828,3 +828,29 @@ export const Constants = {
     },
   },
 } as const
+
+
+
+
+
+
+// === CÓDIGO DA MAQUININHA GENÉRICA (ADICIONADO MANUALMENTE) ===
+
+export interface TerminalConfig {
+  id_maquina?: string;
+  modelo_nome: string;           //Ex: 'Gertec GPOS700', 'Sunmi V2'
+  serial_maquina: string;        //O número de série que vou alterar
+  sdk_identificador: string;     //O código do SDK (GERTEC10, SUNMI20, etc)
+  chave_ativacao: string;        //A chave que vou alterar
+  status_banca: 'ATIVO'  | 'BLOQUEADO';
+}
+
+export interface BilheteBichoPrint {
+  bilhete_id: string;
+  concurso_id: string;
+  data_hora: string;
+  modalidade: string;            //Milhar, Centena, Grupo
+  palpite_numeros: string;       //Ex: '1234'
+  valor_jogado: number;
+  hash_autenticacao: string;     //SHA-256 de segurança
+}
