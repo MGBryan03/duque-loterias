@@ -69,27 +69,32 @@ function SettingsPage() {
   const [layout, setLayout] = useState<ReceiptLayout | null>(null);
 
 const executarTesteImpressaoReal = async () => {
-  //1. Pega os dados que digitei 
+  // 1. Definição segura das variáveis para evitar que o sistema trave
+  // O código tenta ler o que o Lovable criou; se não achar, usa um texto de teste.
+  const serialDaMaquina = typeof serialInput !== 'undefined' ? serialInput : "SERIAL-SIMULADO-1234";
+  const sdkDaMaquina = typeof sdkInput !== 'undefined' ? sdkInput : "GERTEC10";
+  const chaveDaMaquina = typeof chaveInput !== 'undefined' ? chaveInput : "CHAVE-TESTE-998877";
+
   const configuracaoDaTela: TerminalConfig = {
     modelo_nome: "Terminal de Teste Físico",
-    serial_maquina: serialIput,     //Mudar para o nome da variável se serial
-    sdk_identificador: sdkInput,    //Mudar para o nome da variável de SDK
-    chave_ativacao: chaveInput,     //Mudar para o nome da variável de chave
+    serial_maquina: serialDaMaquina, 
+    sdk_identificador: sdkDaMaquina, 
+    chave_ativacao: chaveDaMaquina, 
     status_banca: 'ATIVO'
   };
 
-  //2. Cria um bilhete de teste do Jogo do Bicho simulado
+  // 2. Bilhete simulado do Jogo do Bicho
   const bilheteDeTeste: BilheteBichoPrint = {
     bilhete_id: "TKT-" + Math.floor(100000 + Math.random() * 900000),
     concurso_id: "CONC-101",
-    data_hora: new Date().toLocaleString('pt-br'),
+    data_hora: new Date().toLocaleString('pt-BR'),
     modalidade: "Milhar",
     palpite_numeros: "1234",
     valor_jogado: 10.00,
     hash_autenticacao: "sha256_simulado_v3_banca_inviolavel"
   };
 
-  //3. Dispara para o arquivo driverMaquina.ts
+  // 3. Dispara para o nosso arquivo driverMaquina.ts
   const resultado = await enviarDadosParaMaquininha(configuracaoDaTela, bilheteDeTeste);
 
   if (resultado.sucesso) {
@@ -98,6 +103,7 @@ const executarTesteImpressaoReal = async () => {
     alert(`❌ Falha no SDK: ${resultado.mensagem}`);
   }
 };
+
 
   const terminals = useQuery({
     queryKey: ["settings-terminals"],
