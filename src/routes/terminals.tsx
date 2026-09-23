@@ -102,7 +102,10 @@ function TerminalsPage() {
                 <Row label="Último heartbeat" value={relative(t.last_seen_at)} />
                 <Row label="Latência" value={t.latency_ms ? `${t.latency_ms} ms` : "—"} />
                 <Row label="Última venda" value={relative(t.last_sale_at)} />
-                <Row label="Versão" value={`${t.app_version ?? "—"} / fw ${t.firmware_version ?? "—"}`} />
+                <Row
+                  label="Versão"
+                  value={`${t.app_version ?? "—"} / fw ${t.firmware_version ?? "—"}`}
+                />
                 <Row label="SDK" value={t.sdk_code} />
                 <Row label="Impressora" value={t.printer_status} />
               </dl>
