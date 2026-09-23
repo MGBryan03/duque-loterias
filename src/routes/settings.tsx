@@ -22,6 +22,10 @@ import { friendlyError } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
+
+import { enviarDadosParaMaquininha } from "../driverMaquina";
+import { TerminalConfig, BilheteBichoPrint } from "../integrations/supabase/types";
+
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
@@ -63,6 +67,37 @@ function SettingsPage() {
   const [pin, setPin] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [layout, setLayout] = useState<ReceiptLayout | null>(null);
+
+const executarTesteImpressaoReal = async () => {
+  //1. Pega os dados que digitei 
+  const configuracaoDaTela: TerminalConfig = {
+    modelo_nome: "Terminal de Teste Físico",
+    serial_maquina: serialIput,     //Mudar para o nome da variável se serial
+    sdk_identificador: sdkInput,    //Mudar para o nome da variável de SDK
+    chave_ativacao: chaveInput,     //Mudar para o nome da variável de chave
+    status_banca: 'ATIVO'
+  };
+
+  //2. Cria um bilhete de teste do Jogo do Bicho simulado
+  const bilheteDeTeste: BilheteBichoPrint = {
+    bilhete_id: "TKT-" + Math.floor(100000 + Math.random() * 900000),
+    concurso_id: "CONC-101",
+    data_hora: new Date().toLocaleString('pt-br'),
+    modalidade: "Milhar",
+    palpite_numeros: "1234",
+    valor_jogado: 10.00,
+    hash_autenticacao: "sha256_simulado_v3_banca_inviolavel"
+  };
+
+  //3. Dispara para o arquivo driverMaquina.ts
+  const resultado = await enviarDadosParaMaquininha(configuracaoDaTela, bilheteDeTeste);
+
+  if (resultado.sucesso) {
+    alert(`✅ ${resultado.mensagem}\n\nAbra o console (F12) para ver o JSON completo enviado!`);
+  } else {
+    alert(`❌ Falha no SDK: ${resultado.mensagem}`);
+  }
+};
 
   const terminals = useQuery({
     queryKey: ["settings-terminals"],
@@ -140,13 +175,14 @@ function SettingsPage() {
           </div>
           <Button
             className="w-full"
-            onClick={() =>
+            onClick={executarTesteImpressaoReal
+              /*() =>
               pin.length >= 4
                 ? setUnlocked(true)
                 : toast.error("Informe um PIN com pelo menos 4 dígitos")
-            }
+            */ }
           >
-            Liberar
+            Ativar SDK neste terminal 
           </Button>
           <p className="text-[11px] text-muted-foreground">
             O PIN é uma segunda barreira de operação. A autorização real é verificada no servidor a
