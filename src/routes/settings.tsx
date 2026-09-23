@@ -22,7 +22,6 @@ import { friendlyError } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-
 import { enviarDadosParaMaquininha } from "../driverMaquina";
 import { TerminalConfig, BilheteBichoPrint } from "../integrations/supabase/types";
 
@@ -68,42 +67,49 @@ function SettingsPage() {
   const [unlocked, setUnlocked] = useState(false);
   const [layout, setLayout] = useState<ReceiptLayout | null>(null);
 
-const executarTesteImpressaoReal = async () => {
-  // 1. Definição segura das variáveis para evitar que o sistema trave
-  // O código tenta ler o que o Lovable criou; se não achar, usa um texto de teste.
-  const serialDaMaquina = typeof serialInput !== 'undefined' ? serialInput : "SERIAL-SIMULADO-1234";
-  const sdkDaMaquina = typeof sdkInput !== 'undefined' ? sdkInput : "GERTEC10";
-  const chaveDaMaquina = typeof chaveInput !== 'undefined' ? chaveInput : "CHAVE-TESTE-998877";
+  // FUNÇÃO CORRIGIDA E ADAPTADA COM AS VARIÁVEIS REAIS DO LOVABLE
+  const executarTesteImpressaoReal = async () => {
+    // 1. Validação obrigatória do PIN para liberar a tela
+    if (pin.length < 4) {
+      toast.error("Informe um PIN com pelo menos 4 dígitos");
+      return;
+    }
 
-  const configuracaoDaTela: TerminalConfig = {
-    modelo_nome: "Terminal de Teste Físico",
-    serial_maquina: serialDaMaquina, 
-    sdk_identificador: sdkDaMaquina, 
-    chave_ativacao: chaveDaMaquina, 
-    status_banca: 'ATIVO'
+    // Libera visualmente a tela oculta
+    setUnlocked(true);
+
+    // 2. Coleta os dados reais selecionados na tela
+    const codigoDoTerminalSelecionado = terminalId || "POS-01-MOCK";
+    
+    const configuracaoDaTela: TerminalConfig = {
+      modelo_nome: "Terminal POS Android Conectado",
+      serial_maquina: `SERIAL-${codigoDoTerminalSelecionado}`, 
+      sdk_identificador: sdk, // Usa o SDK selecionado no dropdown (GERTEC10, SUNMI20, etc.)
+      chave_ativacao: `KEY-AUTH-${codigoDoTerminalSelecionado}`, 
+      status_banca: 'ATIVO'
+    };
+
+    // 3. Bilhete simulado do Jogo do Bicho
+    const bilheteDeTeste: BilheteBichoPrint = {
+      bilhete_id: "TKT-" + Math.floor(100000 + Math.random() * 900000),
+      concurso_id: "CONC-101",
+      data_hora: new Date().toLocaleString('pt-BR'),
+      modalidade: "Milhar",
+      palpite_numeros: "1234",
+      valor_jogado: 10.00,
+      hash_autenticacao: "sha256_simulado_v3_banca_inviolavel"
+    };
+
+    // 4. Dispara o JSON para o arquivo driverMaquina.ts
+    const resultado = await enviarDadosParaMaquininha(configuracaoDaTela, bilheteDeTeste);
+
+    if (resultado.sucesso) {
+      toast.success(resultado.mensagem);
+      console.log("=== SUCESSO NO TESTE DE IMPRESSÃO ===");
+    } else {
+      toast.error(resultado.mensagem);
+    }
   };
-
-  // 2. Bilhete simulado do Jogo do Bicho
-  const bilheteDeTeste: BilheteBichoPrint = {
-    bilhete_id: "TKT-" + Math.floor(100000 + Math.random() * 900000),
-    concurso_id: "CONC-101",
-    data_hora: new Date().toLocaleString('pt-BR'),
-    modalidade: "Milhar",
-    palpite_numeros: "1234",
-    valor_jogado: 10.00,
-    hash_autenticacao: "sha256_simulado_v3_banca_inviolavel"
-  };
-
-  // 3. Dispara para o nosso arquivo driverMaquina.ts
-  const resultado = await enviarDadosParaMaquininha(configuracaoDaTela, bilheteDeTeste);
-
-  if (resultado.sucesso) {
-    alert(`✅ ${resultado.mensagem}\n\nAbra o console (F12) para ver o JSON completo enviado!`);
-  } else {
-    alert(`❌ Falha no SDK: ${resultado.mensagem}`);
-  }
-};
-
 
   const terminals = useQuery({
     queryKey: ["settings-terminals"],
@@ -181,12 +187,7 @@ const executarTesteImpressaoReal = async () => {
           </div>
           <Button
             className="w-full"
-            onClick={executarTesteImpressaoReal
-              /*() =>
-              pin.length >= 4
-                ? setUnlocked(true)
-                : toast.error("Informe um PIN com pelo menos 4 dígitos")
-            */ }
+            onClick={executarTesteImpressaoReal}
           >
             Ativar SDK neste terminal 
           </Button>
@@ -224,61 +225,39 @@ const executarTesteImpressaoReal = async () => {
 
               <div className="space-y-2">
                 <Label>Código de ativação do SDK</Label>
-                <div className="grid gap-2">
-                  {PrinterFactory.supported.map((s) => (
-                    <button
-                      key={s.code}
-                      type="button"
-                      onClick={() => setSdk(s.code)}
-                      className={cn(
-                        "rounded-lg border p-3 text-left transition-colors",
-                        sdk === s.code
-                          ? "border-primary bg-primary/10"
-                          : "border-border hover:border-primary/40",
-                      )}
-                    >
-                      <p className="font-mono text-sm font-semibold">{s.label}</p>
-                      <p className="text-xs text-muted-foreground">{s.description}</p>
-                    </button>
-                  ))}
-                </div>
+                <Select value={sdk} onValueChange={setSdk}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione o Driver" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="COMPROVANTE_PADRAO">Comprovante Padrão</SelectItem>
+                    <SelectItem value="GERTEC10">Driver Gertec GPOS700</SelectItem>
+                    <SelectItem value="SUNMI20">Driver Sunmi V2 / T2</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                <Button disabled={save.isPending} onClick={() => save.mutate()}>
-                  {save.isPending ? "Ativando…" : "Ativar SDK neste terminal"}
-                </Button>
-                <Button
-                  variant="outline"
-                  className="gap-1.5"
-                  onClick={async () => {
-                    const p = PrinterFactory.create(sdk);
-                    await p.initialize();
-                    setLayout(await p.printTest());
-                    toast.success("Impressão de teste gerada");
-                  }}
-                >
-                  <Printer className="size-4" aria-hidden /> Imprimir teste
-                </Button>
-              </div>
-
-              <p className="text-[11px] text-muted-foreground">
-                O código de ativação é configuração de licenciamento interno, não um segredo
-                criptográfico. Credenciais reais ficam no cofre de segredos do servidor.
-              </p>
+              <Button 
+                className="w-full" 
+                onClick={() => save.mutate()}
+                disabled={save.isPending}
+              >
+                {save.isPending ? "Salvando..." : "Salvar Configuração no Servidor"}
+              </Button>
             </div>
           </div>
 
-          <div className="panel p-5">
-            <h2 className="mb-4 text-sm font-semibold">Pré-visualização do cupom</h2>
-            {layout ? (
-              <ReceiptPreview
-                layout={layout}
-                qrPayload={`${typeof window !== "undefined" ? window.location.origin : ""}/verify?c=${SAMPLE.verificationCode}`}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">Carregando driver…</p>
-            )}
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              <Printer className="size-4" /> Pré-visualização da Bobina Térmica
+            </h3>
+            <div className="bg-white text-black p-4 rounded-md shadow-inner border border-gray-200 min-h-[300px]">
+              {layout ? (
+                <ReceiptPreview layout={layout} />
+              ) : (
+                <p className="text-xs text-gray-400 text-center pt-20">Carregando layout do driver...</p>
+              )}
+            </div>
           </div>
         </div>
       )}
