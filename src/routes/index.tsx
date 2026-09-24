@@ -166,6 +166,23 @@ function DashboardPage() {
 
 
 
+  // 🗑️ MUTATION PARA EXCLUIR DEFINITIVAMENTE UMA MÁQUINA POS DO SERVIDOR
+  const deleteTerminal = useMutation({
+    mutationFn: async (tId: string) => {
+      const { error } = await supabase
+        .from("terminals")
+        .delete()
+        .eq("id", tId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Máquina POS removida permanentemente do servidor mestre!");
+      qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
+    },
+    onError: (e: Error) => toast.error(friendlyError(e.message)),
+  });
+
+  // MUTATION PARA REGISTRAR MÁQUINAS GENÉRICAS E APONTAR DIRETRIZES DE ESC/POS
   const provisionTerminal = useMutation({
     mutationFn: async () => {
       if (!posCode || !posSerial || !posKey) throw new Error("Preencha Código, Serial e Chave de Ativação");
@@ -183,8 +200,10 @@ function DashboardPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Terminal universal provisionado!");
-      setPosCode(""); setPosSerial(""); setPosKey("");
+      toast.success("Terminal universal provisionado! Pronto para pareamento com o APK de rua.");
+      setPosCode("");
+      setPosSerial("");
+      setPosKey("");
       qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
@@ -196,7 +215,7 @@ function DashboardPage() {
     return (
       <AppShell title="Carregando Painel..." subtitle="Sincronizando infraestrutura de redes POS...">
         <div className="flex items-center justify-center pt-24 text-sm text-muted-foreground italic">
-          Estabelecendo canal WebSocket com as antenas de rua...
+          Estabelecendo canal WebSocket com as antenas de rua e terminais de hardware...
         </div>
       </AppShell>
     );
@@ -285,10 +304,10 @@ function DashboardPage() {
                     <tr>
                       <th className="py-2">Operador (Login)</th>
                       <th className="py-2 text-center">Máquina POS</th>
-                      <th className="py-2 text-right">Vendas Brutas (R\$)</th>
-                      <th className="py-2 text-right">Comissões (R\$)</th>
-                      <th className="py-2 text-right">Prêmios Pagos (R\$)</th>
-                      <th className="py-2 text-right font-bold text-emerald-500">Saldo Líquido (R\$)</th>
+                      <th className="py-2 text-right">Vendas Brutas (R$)</th>
+                      <th className="py-2 text-right">Comissões (R$)</th>
+                      <th className="py-2 text-right">Prêmios Pagos (R$)</th>
+                      <th className="py-2 text-right font-bold text-emerald-500">Saldo Líquido (R$)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60 font-mono">
@@ -316,6 +335,7 @@ function DashboardPage() {
                 </table>
               </div>
             </div>
+
             {/* SEÇÃO: SERVIDOR DE ATIVAÇÃO REMOTA DE MAQUININHAS DE RUA */}
             <div className="panel space-y-5 p-5 border border-indigo-500/20 bg-indigo-500/5">
               <div className="flex items-center justify-between border-b pb-2 border-indigo-500/10">
@@ -401,7 +421,8 @@ function DashboardPage() {
                       <th className="py-2">Nº Série Físico</th>
                       <th className="py-2">Token Remoto</th>
                       <th className="py-2 text-center">Rede</th>
-                      <th className="py-2 text-right">Status do Aparelho</th>
+                      <th className="py-2 text-center">Status</th>
+                      <th className="py-2 text-right">Ação</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60 font-mono">
@@ -419,7 +440,7 @@ function DashboardPage() {
                             {t.status}
                           </span>
                         </td>
-                        <td className="py-3 text-right">
+                        <td className="py-3 text-center">
                           <span className={cn(
                             "px-2 py-0.5 rounded-full text-[10px] font-bold font-sans",
                             t.hardware_status === "ATIVADO" ? "bg-emerald-500/10 text-emerald-500" :
@@ -427,6 +448,21 @@ function DashboardPage() {
                           )}>
                             {t.hardware_status?.replace("_", " ")}
                           </span>
+                        </td>
+                        <td className="py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-xs font-medium text-rose-500 hover:bg-rose-500/10 px-2 font-sans"
+                            disabled={deleteTerminal.isPending}
+                            onClick={() => {
+                              if (confirm(`Tem certeza que deseja DELETAR permanentemente a máquina ${t.code}?`)) {
+                                deleteTerminal.mutate(t.id);
+                              }
+                            }}
+                          >
+                            Excluir
+                          </Button>
                         </td>
                       </tr>
                     ))}
