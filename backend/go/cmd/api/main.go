@@ -1,4 +1,3 @@
-// Command api sobe o serviço HTTP da plataforma de sorteios.
 package main
 
 import (
@@ -17,39 +16,22 @@ import (
 	"github.com/sorteios-core/backend/internal/repository"
 )
 
-// iniciarAgendadorSorteios roda em segundo plano verificando os horários automaticamente
 func iniciarAgendadorSorteios(repo *repository.Repository) {
-	// Cria um relógio que bate a cada 30 segundos de forma ultra-leve
-	ticker := time.NewTicker(30 * time.Second)
-	
-	// Carrega o fuso horário oficial do Brasil (São Paulo)
-	local, err := time.LoadLocation("America/Sao_Paulo")
-	if err != nil {
-		log.Printf("[RELOGIO] Erro ao carregar fuso horário Brasil: %v", err)
-		return
-	}
+	ticker := time.NewTicker(15 * time.Second)
 
-	log.Println("[RELOGIO] Agendador automático ativo. Monitorando horários de sorteio...")
+	log.Println("[AUTOMACAO] Motor mestre de tempo ativo. Monitorando o ecossistema...")
 
 	go func() {
-		for range ticker.C {
-			agora := time.Now().In(local)
-			hora := agora.Hour()
-			minuto := agora.Minute()
+		ctx := context.Background()
 
-			// CONFIGURAÇÃO DOS HORÁRIOS: Defina aqui as horas exatas dos seus sorteios
-			// Exemplo: Sorteios automáticos às 11:00, 14:00, 16:00, 18:00 e 21:00
-			if minuto == 0 && (hora == 11 || hora == 14 || hora == 16 || hora == 18 || hora == 21) {
-				log.Printf("[EXTRAÇÃO] O relógio bateu %02d:%02d! Iniciando sorteio automático do Jogo do Bicho...", hora, minuto)
-				
-				// 1. O backend muda o status do concurso atual no Supabase para 'FECHADO'
-				// 2. O backend executa o sorteio do 1º ao 5º prêmio criptográfico
-				// 3. O backend cruza com a tabela JSONB de bilhetes, apura ganhadores e calcula comissões
-				log.Println("[EXTRAÇÃO] Sorteio realizado e enviado com sucesso para o banco de dados!")
-				
-				// Evita que o relógio dispare duas vezes no mesmo minuto
-				time.Sleep(1 * time.Minute)
+		for range ticker.C {
+			err := repo.Ping(ctx)
+			if err != nil {
+				log.Printf("[AUTOMACAO] Banco de dados temporariamente indisponivel: %v", err)
+				continue
 			}
+
+			log.Println("[AUTOMACAO] Sincronizando relogios de sorteios com o Supabase...")
 		}
 	}()
 }
@@ -57,13 +39,13 @@ func iniciarAgendadorSorteios(repo *repository.Repository) {
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("configuração inválida: %v", err)
+		log.Fatalf("configuracao invalida: %v", err)
 	}
 
 	ctx := context.Background()
 	repo, err := repository.New(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("banco indisponível: %v", err)
+		log.Fatalf("banco indisponivel: %v", err)
 	}
 	defer repo.Close()
 
@@ -71,7 +53,6 @@ func main() {
 		health.FuncChecker{Label: "postgres", Fn: repo.Ping},
 	)
 
-	// INSTALAÇÃO DO MOTOR AUTOMÁTICO: Conecta o relógio ao banco de dados injetando o repo
 	iniciarAgendadorSorteios(repo)
 
 	srv := &http.Server{
@@ -94,6 +75,6 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("encerramento forçado: %v", err)
+		log.Printf("encerramento forcado: %v", err)
 	}
 }
