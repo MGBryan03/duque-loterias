@@ -43,8 +43,8 @@ function useDashboard() {
       const [terminals, draws, tickets, lastDraw] = await Promise.all([
         supabase.from("terminals").select("id,status"),
         supabase.from("draws").select("id,status"),
-        // Puxamos também as colunas financeiras de comissão líquida do banco de dados
-        supabase.from("tickets").select("amount,commission_amount,net_amount,created_at"),
+        // Adicionamos a busca pela nova coluna prize_won do banco de dados
+        supabase.from("tickets").select("amount,commission_amount,net_amount,prize_won,created_at"),
         supabase
           .from("draws")
           .select("code,drawn_at,hash_resultado,result,status")
@@ -58,6 +58,10 @@ function useDashboard() {
       const d = draws.data ?? [];
       const k = tickets.data ?? [];
       
+      // Filtra os bilhetes feitos estritamente hoje para os cartões do topo
+      const hoje = new Date().toISOString().split('T')[0];
+      const ticketsHoje = k.filter(x => x.created_at?.startsWith(hoje));
+
       return {
         terminalsTotal: t.length,
         online: t.filter((x) => x.status === "ONLINE").length,
@@ -66,11 +70,14 @@ function useDashboard() {
         blocked: t.filter((x) => x.status === "BLOCKED").length,
         drawsOpen: d.filter((x) => x.status === "OPEN").length,
         drawsClosed: d.filter((x) => ["CLOSED", "CLOSING", "DRAWN"].includes(x.status)).length,
-        ticketCount: k.length,
-        // Consolida o volume bruto, as comissões e o líquido real retido pela banca
-        volume: k.reduce((s, x) => s + Number(x.amount || 0), 0),
-        commissions: k.reduce((s, x) => s + Number(x.commission_amount || 0), 0),
-        netVolume: k.reduce((s, x) => s + Number(x.net_amount || 0), 0),
+        ticketCount: ticketsHoje.length,
+        
+        // Consolidações matemáticas de hoje para os gráficos
+        volume: ticketsHoje.reduce((s, x) => s + Number(x.amount || 0), 0),
+        commissions: ticketsHoje.reduce((s, x) => s + Number(x.commission_amount || 0), 0),
+        prizesPaid: k.reduce((s, x) => s + Number(x.prize_won || 0), 0), // Prêmios acumulados pagos
+        netVolume: ticketsHoje.reduce((s, x) => s + Number(x.net_amount || 0), 0),
+        
         lastDraw: lastDraw.data,
         backendOk: !terminals.error && !draws.error,
       };
@@ -119,7 +126,7 @@ function Dashboard() {
       ) : (
         <div className="space-y-6">
           {/* EXPANDIMOS O GRID DE CARDS SUPERIORES PARA INTEGRAR AS COMISSÕES E RELATÓRIOS LÍQUIDOS */}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
             <Stat
               label="Terminais"
               value={String(data.terminalsTotal)}
@@ -129,29 +136,38 @@ function Dashboard() {
             <Stat
               label="Concursos"
               value={String(data.drawsOpen)}
-              hint={`${data.drawsClosed} encerrados / sorteados`}
+              hint={`${data.drawsClosed} sorteados`}
               Icon={Trophy}
             />
             <Stat
-              label="Bilhetes"
+              label="Bilhetes Hoje"
               value={String(data.ticketCount)}
-              hint="Total acumulado na rede"
+              hint="Emitidos na rede hoje"
               Icon={TicketIcon}
             />
             <Stat
               label="Volume Bruto"
               value={brl(data.volume)}
-              hint="Faturamento total bruto"
+              hint="Entrada bruta de hoje"
               Icon={Wallet}
             />
-            {/* NOVO INDICADOR DO LUCRO LÍQUIDO REAL RETIDO PELA BANCA PARCEIRA */}
+            {/* NOVO CARTÃO OPERACIONAL DE HISTÓRICO DE PRÊMIOS PAGOS DIRETO DO BANCO */}
+            <div className="panel p-4 border border-rose-500/20 bg-rose-500/5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-xs uppercase tracking-wider text-rose-500 font-bold">Prêmios Pagos</p>
+                <Trophy className="size-4 shrink-0 text-rose-500" aria-hidden />
+              </div>
+              <p className="stat-value mt-2 text-2xl font-bold text-rose-500">{brl(data.prizesPaid)}</p>
+              <p className="mt-1 truncate text-[10px] text-muted-foreground">Saída enviada aos terminais</p>
+            </div>
+            {/* INDICADOR CALIBRADO DO LUCRO LÍQUIDO REAL RETIDO PELA BANCA PARCEIRA */}
             <div className="panel p-4 border border-emerald-500/20 bg-emerald-500/5">
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate text-xs uppercase tracking-wider text-emerald-500 font-bold">Lucro Líquido</p>
                 <Coins className="size-4 shrink-0 text-emerald-500" aria-hidden />
               </div>
-              <p className="stat-value mt-2 text-2xl font-bold text-emerald-500">{brl(data.netVolume)}</p>
-              <p className="mt-1 truncate text-[10px] text-muted-foreground">Descontado {brl(data.commissions)} de taxas</p>
+              <p className="stat-value mt-2 text-2xl font-bold text-emerald-500">{brl(data.netVolume - data.prizesPaid)}</p>
+              <p className="mt-1 truncate text-[10px] text-muted-foreground">Descontado taxas e prêmios</p>
             </div>
           </div>
 
