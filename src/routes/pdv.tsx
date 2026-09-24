@@ -128,32 +128,76 @@ function PdvPage() {
   const isTraditionalBicho = useMemo(() => {
     return draw?.game_type === "BICHO" || lottery?.code === "BICHO";
   }, [draw, lottery]);
-  const betData = useMemo(() => {
+    const betData = useMemo(() => {
     if (!lottery) return null;
     if (lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho)
       return { game: lottery.code, numbers: [...numbers].sort((a, b) => a - b) };
+      
+    // Trata Duque de Grupo (2 animais) e Terno de Grupo (3 animais)
+    if (betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO") {
+      const gruposSelected = [Number(group), Number(group2)];
+      if (betType === "TERNO_GRUPO") gruposSelected.push(Number(group3));
+      return {
+        game: lottery.code,
+        type: betType,
+        groups: gruposSelected.sort((a, b) => a - b),
+        position: position === "2-5" ? "2-5" : Number(position)
+      };
+    }
+
+    // Trata Duque de Dezena (2 dezenas de 2 dígitos)
+    if (betType === "DUQUE_DEZENA") {
+      return {
+        game: lottery.code,
+        type: "DUQUE_DEZENA",
+        numbers: [numberText, numberText2].sort(),
+        position: position === "2-5" ? "2-5" : Number(position)
+      };
+    }
+
+    // Trata Grupo simples
     if (betType === "GRUPO")
       return {
         game: lottery.code,
         type: "GRUPO",
         group: Number(group),
-        position: Number(position),
+        position: position === "2-5" ? "2-5" : Number(position),
       };
+
+    // Trata Milhar, Centena, Dezena normais e suas versões Invertidas
     return {
       game: lottery.code,
       type: betType,
       number: numberText,
-      position: Number(position),
+      position: position === "2-5" ? "2-5" : Number(position),
     };
-  }, [lottery, numbers, betType, group, numberText, position, isTraditionalBicho]);
+  }, [lottery, numbers, betType, group, group2, group3, numberText, numberText2, position, isTraditionalBicho]);
 
-  const betSummary = useMemo(() => {
+
+    const betSummary = useMemo(() => {
     if (!betData) return [];
     if ("numbers" in betData) return [(betData.numbers as number[]).map((n) => String(n).padStart(2, "0")).join(" - ")];
+    
+    // Resumo para Duques e Ternos de Grupos
+    if (betData.type === "DUQUE_GRUPO" || betData.type === "TERNO_GRUPO") {
+      const lista = (betData.groups as number[]).map(g => `G-${String(g).padStart(2, "0")}`).join(" x ");
+      return [`${betData.type.replace("_", " ")}`, lista, `Prêmio: ${betData.position}`];
+    }
+
+    // Resumo para Duque de Dezena
+    if (betData.type === "DUQUE_DEZENA") {
+      const lista = (betData.numbers as string[]).map(n => String(n).padStart(2, "0")).join(" x ");
+      return ["DUQUE DE DEZENA", lista, `Prêmio: ${betData.position}`];
+    }
+
+    // Resumo para Grupo Simples
     if (betData.type === "GRUPO")
-      return [`GRUPO ${String(betData.group).padStart(2, "0")}`, `Prêmio ${betData.position}`];
-    return [`${betData.type} ${betData.number}`, `Prêmio ${betData.position}`];
+      return [`GRUPO ${String(betData.group).padStart(2, "0")}`, `Prêmio: ${betData.position}`];
+
+    // Resumo para Milhar, Centena e Invertidas
+    return [`${betData.type.replace("_", " ")} ${betData.number}`, `Prêmio: ${betData.position}`];
   }, [betData]);
+
 
   const emit = useMutation({
     mutationFn: async () => {
