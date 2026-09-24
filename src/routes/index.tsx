@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cpu, Trophy, Ticket as TicketIcon, Wallet, Coins, ShieldCheck, Users, Landmark, Smartphone, PlusCircle, Ban } from "lucide-react";
+import { Cpu, Trophy, Ticket as TicketIcon, Wallet, Coins, ShieldCheck, Users, Landmark, Smartphone, PlusCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { brl, dt, friendlyError } from "@/lib/format";
@@ -38,19 +38,18 @@ function Stat({ label, value, hint, Icon }: { label: string; value: string; hint
 function DashboardPage() {
   const qc = useQueryClient();
 
-  // Estados locais para provisionamento remoto de terminais Android de rua
+  // Estados locais expandidos para provisionamento de hardware universal genérico
   const [posCode, setPosCode] = useState("");
   const [posSerial, setPosSerial] = useState("");
   const [posKey, setPosKey] = useState("");
-  const [posSdk, setPosSdk] = useState("GERTEC10");
-  const [posModel, setPosModel] = useState("Gertec GPOS700");
+  const [posModel, setPosModel] = useState("GENERIC_POS");
+  const [posSdk, setPosSdk] = useState("ESC_POS_GENERICO");
 
   const dashboard = useQuery({
     queryKey: ["admin-dashboard-metrics"],
-    refetchInterval: 10000, // Monitoramento em tempo real a cada 10 segundos
+    refetchInterval: 10000,
     queryFn: async () => {
       const [terminals, draws, tickets, lastDraw, closureReport] = await Promise.all([
-        // Puxa as colunas estendidas de provisionamento de hardware
         supabase.from("terminals").select("id,code,status,sdk_code,serial_number,model_name,activation_key,hardware_status").order("code"),
         supabase.from("draws").select("id,status"),
         supabase.from("tickets").select("amount,commission_amount,net_amount,prize_won,created_at"),
@@ -91,7 +90,7 @@ function DashboardPage() {
     },
   });
 
-  // MUTATION PARA SALVAR UMA NOVA MÁQUINA DIRETO PELO SERVIDOR DA BANCA
+  // MUTATION ADAPTADA PARA REGISTRAR MÁQUINAS GENÉRICAS E APONTAR DIRETRIZES DE ESC/POS
   const provisionTerminal = useMutation({
     mutationFn: async () => {
       if (!posCode || !posSerial || !posKey) throw new Error("Preencha Código, Serial e Chave de Ativação");
@@ -102,14 +101,14 @@ function DashboardPage() {
           serial_number: posSerial.trim(),
           activation_key: posKey.trim(),
           sdk_code: posSdk,
-          model_name: posModel,
+          model_name: posModel === "GENERIC_POS" ? "Genérico White-Label (ESC/POS)" : posModel,
           status: "OFFLINE",
           hardware_status: "AGUARDANDO_ATIVACAO"
         });
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Máquina POS provisionada! Aguardando conexão do aplicativo Android de rua.");
+      toast.success("Terminal universal provisionado! Pronto para pareamento com o APK de rua.");
       setPosCode("");
       setPosSerial("");
       setPosKey("");
@@ -124,7 +123,7 @@ function DashboardPage() {
     return (
       <AppShell title="Carregando Painel..." subtitle="Sincronizando infraestrutura de redes POS...">
         <div className="flex items-center justify-center pt-24 text-sm text-muted-foreground italic">
-          Conectando com as antenas de rua e terminais de apostas...
+          Conectando com as antenas de rua e terminais de hardware universais...
         </div>
       </AppShell>
     );
@@ -195,10 +194,10 @@ function DashboardPage() {
                     <tr>
                       <th className="py-2">Operador (Login)</th>
                       <th className="py-2 text-center">Máquina POS</th>
-                      <th className="py-2 text-right">Vendas Brutas (R$)</th>
-                      <th className="py-2 text-right">Comissões (R$)</th>
-                      <th className="py-2 text-right">Prêmios Pagos (R$)</th>
-                      <th className="py-2 text-right font-bold text-emerald-500">Saldo Líquido (R$)</th>
+                      <th className="py-2 text-right">Vendas Brutas (R\$)</th>
+                      <th className="py-2 text-right">Comissões (R\$)</th>
+                      <th className="py-2 text-right">Prêmios Pagos (R\$)</th>
+                      <th className="py-2 text-right font-bold text-emerald-500">Saldo Líquido (R\$)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60 font-mono">
@@ -226,7 +225,6 @@ function DashboardPage() {
                 </table>
               </div>
             </div>
-
             {/* SEÇÃO: SERVIDOR DE ATIVAÇÃO REMOTA DE MAQUININHAS DE RUA */}
             <div className="panel space-y-5 p-5 border border-indigo-500/20 bg-indigo-500/5">
               <div className="flex items-center justify-between border-b pb-2 border-indigo-500/10">
@@ -238,7 +236,7 @@ function DashboardPage() {
               {/* Formulário Inline de Cadastro da Máquina Física */}
               <div className="bg-background/60 p-4 rounded-lg border border-border/80 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-600 flex items-center gap-1.5">
-                  <PlusCircle className="size-3.5" /> Vincular Novo Hardware Físico de Rua
+                  <PlusCircle className="size-3.5" /> Vincular Novo Hardware Físico ou Genérico White-Label
                 </h4>
                 <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-5 items-end">
                   <div className="space-y-1.5">
@@ -273,6 +271,7 @@ function DashboardPage() {
                     <Select value={posModel} onValueChange={setPosModel}>
                       <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="GENERIC_POS">Aparelho Genérico (ESC/POS)</SelectItem>
                         <SelectItem value="Gertec GPOS700">Gertec GPOS700 (Térmica)</SelectItem>
                         <SelectItem value="Sunmi V2">Sunmi V2 / Portable</SelectItem>
                         <SelectItem value="Sunmi T2">Sunmi T2 (Bancada)</SelectItem>
@@ -280,13 +279,13 @@ function DashboardPage() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-[11px]">SDK Driver de Impressão</Label>
+                    <Label className="text-[11px]">SDK / Protocolo Driver</Label>
                     <Select value={posSdk} onValueChange={(val) => setPosSdk(val)}>
                       <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="ESC_POS_GENERICO">Protocolo ESC/POS Universal</SelectItem>
                         <SelectItem value="GERTEC10">Driver Gertec SDK v1</SelectItem>
                         <SelectItem value="SUNMI20">Driver Sunmi SDK v2</SelectItem>
-                        <SelectItem value="COMPROVANTE_PADRAO">Generic Standard Text</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -315,7 +314,7 @@ function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60 font-mono">
-                    {data.terminalsList.map((t: any) => (
+                    {(data.terminalsList ?? []).map((t: any) => (
                       <tr key={t.id} className="hover:bg-muted/30">
                         <td className="py-3 font-sans font-bold text-indigo-600">{t.code}</td>
                         <td className="py-3 font-sans text-foreground">{t.model_name}</td>
