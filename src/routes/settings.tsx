@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, Printer, ShieldAlert } from "lucide-react";
+import { KeyRound, Printer, ShieldAlert, Percent, Coins } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { ReceiptPreview } from "@/components/ReceiptPreview";
@@ -66,30 +66,26 @@ function SettingsPage() {
   const [pin, setPin] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [layout, setLayout] = useState<ReceiptLayout | null>(null);
+  
+  // Estado para capturar as taxas em tempo de digitação na tabela
+  const [rates, setRates] = useState<Record<string, string>>({});
 
-  // FUNÇÃO CORRIGIDA E ADAPTADA COM AS VARIÁVEIS REAIS DO LOVABLE
   const executarTesteImpressaoReal = async () => {
-    // 1. Validação obrigatória do PIN para liberar a tela
     if (pin.length < 4) {
       toast.error("Informe um PIN com pelo menos 4 dígitos");
       return;
     }
-
-    // Libera visualmente a tela oculta
     setUnlocked(true);
 
-    // 2. Coleta os dados reais selecionados na tela
     const codigoDoTerminalSelecionado = terminalId || "POS-01-MOCK";
-    
     const configuracaoDaTela: TerminalConfig = {
       modelo_nome: "Terminal POS Android Conectado",
       serial_maquina: `SERIAL-${codigoDoTerminalSelecionado}`, 
-      sdk_identificador: sdk, // Usa o SDK selecionado no dropdown (GERTEC10, SUNMI20, etc.)
+      sdk_identificador: sdk,
       chave_ativacao: `KEY-AUTH-${codigoDoTerminalSelecionado}`, 
       status_banca: 'ATIVO'
     };
 
-    // 3. Bilhete simulado do Jogo do Bicho
     const bilheteDeTeste: BilheteBichoPrint = {
       bilhete_id: "TKT-" + Math.floor(100000 + Math.random() * 900000),
       concurso_id: "CONC-101",
@@ -100,12 +96,9 @@ function SettingsPage() {
       hash_autenticacao: "sha256_simulado_v3_banca_inviolavel"
     };
 
-    // 4. Dispara o JSON para o arquivo driverMaquina.ts
     const resultado = await enviarDadosParaMaquininha(configuracaoDaTela, bilheteDeTeste);
-
     if (resultado.sucesso) {
       toast.success(resultado.mensagem);
-      console.log("=== SUCESSO NO TESTE DE IMPRESSÃO ===");
     } else {
       toast.error(resultado.mensagem);
     }
@@ -119,6 +112,25 @@ function SettingsPage() {
         .select("id,code,sdk_code,printer_status")
         .order("code");
       if (error) throw error;
+      return data;
+    },
+  });
+
+  // Consulta para puxar a tabela de comissões dinâmica criada no Supabase
+  const commissions = useQuery({
+    queryKey: ["terminal-commissions-list"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("terminal_commissions")
+        .select("*");
+      if (error) throw error;
+      
+      // Popula o estado inicial de digitação com os valores salvos no banco
+      const initialRates: Record<string, string> = {};
+      data?.forEach(c => {
+        initialRates[c.terminal_id] = String(c.commission_rate);
+      });
+      setRates(prev => ({ ...initialRates, ...prev }));
       return data;
     },
   });
@@ -151,7 +163,23 @@ function SettingsPage() {
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
-  return (
+  // Nova mutação dedicada a salvar a comissão customizada alterada na linha
+  const saveCommission = useMutation({
+    mutationFn: async ({ tId, rate }: { tId: string; rate: number }) => {
+      const { error } = await supabase
+        .from("terminal_commissions")
+        .upsert({ terminal_id: tId, commission_rate: rate }, { onConflict: "terminal_id" });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Taxa de comissão atualizada");
+      qc.invalidateQueries({ queryKey: ["terminal-commissions-list"] });
+    },
+    onError: (e: Error) => toast.error(friendlyError(e.message)),
+  });
+
+
+   return (
     <AppShell
       title="Configurações · Hardware · Impressora"
       subtitle="Área restrita a administradores"
@@ -199,7 +227,11 @@ function SettingsPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="space-y-4">
+            {/* CARD 1: CONFIGURAÇÃO DE IMPRESSORA POS */}
             <div className="panel space-y-4 p-5">
+              <h3 className="text-sm font-semibold flex items-center gap-2">
+                <Printer className="size-4 text-primary" /> Ativação de SDK POS
+              </h3>
               <div className="space-y-1.5">
                 <Label>Terminal</Label>
                 <Select
@@ -245,8 +277,74 @@ function SettingsPage() {
                 {save.isPending ? "Salvando..." : "Salvar Configuração no Servidor"}
               </Button>
             </div>
+
+            {/* NOVO CARD 2: GERENCIAMENTO DE COMISSÕES CUSTOMIZADAS POR CAMBISTA */}
+            <div className="panel space-y-4 p-5">
+              <div className="flex items-center justify-between border-b pb-2">
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <Percent className="size-4 text-emerald-500" /> Taxas de Comissão por Cambista / POS
+                </h3>
+                <span className="text-[11px] font-medium bg-emerald-500/10 text-emerald-500 px-2 py-0.5 rounded-full">
+                  Automático
+                </span>
+              </div>
+              
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="text-muted-foreground uppercase tracking-wider border-b border-border">
+                    <tr>
+                      <th className="py-2">Máquina POS</th>
+                      <th className="py-2">Porcentagem (%)</th>
+                      <th className="py-2 text-right">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {(terminals.data ?? []).map((t) => {
+                      const currentRate = rates[t.id] || "10.00";
+                      return (
+                        <tr key={t.id} className="hover:bg-muted/30">
+                          <td className="py-3 font-mono font-bold text-primary">{t.code}</td>
+                          <td className="py-3 max-w-[5rem]">
+                            <Input
+                              type="number"
+                              step="0.5"
+                              min="0"
+                              max="100"
+                              className="h-8 font-mono text-center text-xs"
+                              value={currentRate}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setRates(prev => ({ ...prev, [t.id]: val }));
+                              }}
+                            />
+                          </td>
+                          <td className="py-3 text-right">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px] border-emerald-500/30 text-emerald-500 hover:bg-emerald-500 hover:text-white"
+                              disabled={saveCommission.isPending}
+                              onClick={() => {
+                                const numericRate = Number(rates[t.id] || 10.00);
+                                saveCommission.mutate({ tId: t.id, rate: numericRate });
+                              }}
+                            >
+                              Aplicar
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[10px] text-muted-foreground italic">
+                * Modificações nas taxas alteram instantaneamente o lucro líquido dos próximos cupons processados no PDV.
+              </p>
+            </div>
           </div>
 
+          {/* PRÉ-VISUALIZAÇÃO DA BOBINA TÉRMICA */}
           <div className="space-y-4">
             <h3 className="text-sm font-semibold flex items-center gap-2">
               <Printer className="size-4" /> Pré-visualização da Bobina Térmica
@@ -264,3 +362,5 @@ function SettingsPage() {
     </AppShell>
   );
 }
+
+export default SettingsPage;
