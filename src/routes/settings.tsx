@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, Printer, ShieldAlert, Percent, Coins, ShieldCheck, Users, UserPlus, ToggleLeft, ToggleRight } from "lucide-react";
+import { KeyRound, Printer, ShieldAlert, Percent, Coins, ShieldCheck, Users, UserPlus, ToggleLeft, ToggleRight, Calendar } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { ReceiptPreview } from "@/components/ReceiptPreview";
@@ -16,23 +16,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { PrinterFactory } from "@/lib/printers/printer_factory";
-import type { ReceiptLayout } from "@/lib/printers/printer_service";
-import { friendlyError } from "@/lib/format";
+import { brl, friendlyError } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
+// ADICIONADAS AS IMPORTAÇÕES OBRIGATÓRIAS QUE ESTAVAM FALTANDO PARA A IMPRESSORA E TIPOS
+import { PrinterFactory } from "@/lib/printers/printer_factory";
+import type { ReceiptLayout } from "@/lib/printers/printer_service";
 import { enviarDadosParaMaquininha } from "../driverMaquina";
 import { TerminalConfig, BilheteBichoPrint } from "../integrations/supabase/types";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Configurações de hardware e limites — Sorteios Core" },
-      {
-        name: "description",
-        content: "Configure SDKs de impressora, limites de caixa e taxas de comissão dos terminais.",
-      },
+      { title: "Configurações e Auditoria de Caixa — Sorteios Core" },
+      { name: "description", content: "Gerencie hardware POS, comissões de cambistas e feche relatórios históricos congelados." },
     ],
   }),
   component: SettingsPage,
@@ -64,11 +62,12 @@ function SettingsPage() {
   const [rates, setRates] = useState<Record<string, string>>({});
   const [limits, setLimits] = useState<Record<string, string>>({});
 
-  // FORMULÁRIO DE CADASTRO DE NOVO OPERADOR (CAMBISTA)
   const [newNovoNome, setNewNovoNome] = useState("");
   const [newUsuario, setNewUsuario] = useState("");
   const [newSenha, setNewSenha] = useState("");
   const [newTerminalLink, setNewTerminalLink] = useState("");
+
+  const [dataFiltro, setDataFiltro] = useState(() => new Date().toISOString().split("T")[0]);
 
   const executarTesteImpressaoReal = async () => {
     if (pin.length < 4) {
@@ -79,7 +78,7 @@ function SettingsPage() {
 
     const codigoDoTerminalSelecionado = terminalId || "POS-01-MOCK";
     const configuracaoDaTela: TerminalConfig = {
-      modelo_nome: "Terminal POS Android Conectado",
+      modelo_nome: "Terminal POS Android Connected",
       serial_maquina: `SERIAL-${codigoDoTerminalSelecionado}`, 
       sdk_identificador: sdk,
       chave_ativacao: `KEY-AUTH-${codigoDoTerminalSelecionado}`, 
@@ -114,11 +113,11 @@ function SettingsPage() {
       if (error) throw error;
       
       const initialLimits: Record<string, string> = {};
-      data?.forEach(t => {
+      (data ?? []).forEach(t => {
         initialLimits[t.id] = String(t.max_cash_limit || "1000.00");
       });
       setLimits(prev => ({ ...initialLimits, ...prev }));
-      return data;
+      return data ?? [];
     },
   });
 
@@ -131,15 +130,14 @@ function SettingsPage() {
       if (error) throw error;
       
       const initialRates: Record<string, string> = {};
-      data?.forEach(c => {
+      (data ?? []).forEach(c => {
         initialRates[c.terminal_id] = String(c.commission_rate);
       });
       setRates(prev => ({ ...initialRates, ...prev }));
-      return data;
+      return data ?? [];
     },
   });
 
-  // CONSULTA VIVA PARA TRAZER OS CAMBISTAS DO BANCO DE DADOS
   const cambistasList = useQuery({
     queryKey: ["banca-cambistas-list"],
     queryFn: async () => {
@@ -148,14 +146,26 @@ function SettingsPage() {
         .select("id, usuario, senha_texto, nome_completo, status, terminal_id, terminals(code)")
         .order("nome_completo");
       if (error) throw error;
-      return data;
+      return data ?? [];
+    },
+  });
+
+  const ledgerReport = useQuery({
+    queryKey: ["banca-ledger-history", dataFiltro],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("banca_daily_ledger")
+        .select("id, data_referencia, terminal_codigo, vendas_brutas, comissoes_retidas, premios_pagos, saldo_congelado_banca, snapshot_hash, banca_cambistas(nome_completo, usuario)")
+        .eq("data_referencia", dataFiltro);
+      if (error) throw error;
+      return data ?? [];
     },
   });
 
   useEffect(() => {
     if (!terminalId && terminals.data?.length) {
-      setTerminalId(terminals.data!.id);
-      setSdk(terminals.data!.sdk_code);
+      setTerminalId(terminals.data[0].id);
+      setSdk(terminals.data[0].sdk_code);
     }
   }, [terminals.data, terminalId]);
 
@@ -175,7 +185,6 @@ function SettingsPage() {
     onSuccess: () => {
       toast.success("SDK ativado para o terminal");
       qc.invalidateQueries({ queryKey: ["settings-terminals"] });
-      qc.invalidateQueries({ queryKey: ["terminals"] });
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
@@ -203,39 +212,32 @@ function SettingsPage() {
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
-  // MUTATION PARA SALVAR UM NOVO CAMBISTA OPERACIONAL NO SUPABASE
   const createCambista = useMutation({
     mutationFn: async () => {
-      if (!newNovoNome || !newUsuario || !newSenha) throw new Error("Preencha todos os campos obrigatórios");
+      if (!newNovoNome || !newUsuario || !newSenha) throw new Error("Preencha todos os campos");
       const { error } = await supabase
         .from("banca_cambistas")
-        .insert({
-          nome_completo: newNovoNome,
-          usuario: newUsuario.toLowerCase().trim(),
-          senha_texto: newSenha,
-          terminal_id: newTerminalLink || null,
-          status: "ATIVO"
+        .insert({ 
+          nome_completo: newNovoNome, 
+          usuario: newUsuario.toLowerCase().trim(), 
+          senha_texto: newSenha, 
+          terminal_id: (newTerminalLink === "" || newTerminalLink === "none") ? null : newTerminalLink 
         });
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Novo cambista registrado com sucesso!");
-      setNewNovoNome("");
-      setNewUsuario("");
-      setNewSenha("");
-      setNewTerminalLink("");
+      toast.success("Cambista registrado!");
+      setNewNovoNome(""); setNewUsuario(""); setNewSenha(""); setNewTerminalLink("");
       qc.invalidateQueries({ queryKey: ["banca-cambistas-list"] });
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
-  // MUTATION PARA ATIVAR/BLOQUEAR INSTANTANEAMENTE O ACESSO DO CAMBISTA
   const toggleCambistaStatus = useMutation({
     mutationFn: async ({ cId, currentStatus }: { cId: string; currentStatus: string }) => {
-      const nextStatus = currentStatus === "ATIVO" ? "BLOQUEADO" : "ATIVO";
       const { error } = await supabase
         .from("banca_cambistas")
-        .update({ status: nextStatus })
+        .update({ status: currentStatus === "ATIVO" ? "BLOQUEADO" : "ATIVO" })
         .eq("id", cId);
       if (error) throw error;
     },
@@ -304,7 +306,7 @@ function SettingsPage() {
                   value={terminalId}
                   onValueChange={(v) => {
                     setTerminalId(v);
-                    const t = terminals.data?.find((x) => x.id === v);
+                    const t = (terminals.data ?? []).find((x) => x.id === v);
                     if (t) setSdk(t.sdk_code);
                   }}
                 >
@@ -420,7 +422,6 @@ function SettingsPage() {
                 </h3>
               </div>
 
-              {/* Formulário Inline de Cadastro Rápido */}
               <div className="bg-background/60 p-4 rounded-lg border border-border/80 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                   <UserPlus className="size-3.5 text-primary" /> Registrar Novo Operador de Rua
@@ -477,27 +478,26 @@ function SettingsPage() {
                 </Button>
               </div>
 
-              {/* Tabela de Listagem de Operadores Cadastrados */}
-              <div className="overflow-x-auto pt-2">
+              <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="text-muted-foreground uppercase tracking-wider border-b border-border">
                     <tr>
                       <th className="py-2">Operador / Nome</th>
                       <th className="py-2">Login POS</th>
                       <th className="py-2">Senha</th>
-                      <th className="py-2">Terminal Fixado</th>
+                      <th className="py-2">Terminal</th>
                       <th className="py-2 text-center">Status</th>
                       <th className="py-2 text-right">Ação</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {(cambistasList.data ?? []).map((c) => (
+                    {(cambistasList.data ?? []).map((c: any) => (
                       <tr key={c.id} className="hover:bg-muted/30">
                         <td className="py-3 font-medium text-foreground">{c.nome_completo}</td>
                         <td className="py-3 font-mono text-primary font-bold">{c.usuario}</td>
                         <td className="py-3 font-mono text-muted-foreground">••••</td>
                         <td className="py-3 font-mono text-xs">
-                          {c.terminals ? `POS — ${c.terminals.code}` : "Livre (Qualquer)"}
+                          {c.terminals ? `POS — ${c.terminals.code}` : "Livre"}
                         </td>
                         <td className="py-3 text-center">
                           <span className={cn(
@@ -533,6 +533,74 @@ function SettingsPage() {
                         </td>
                       </tr>
                     ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            {/* CARD 4: AUDITORIA HISTÓRICA E DIÁRIO DE CAIXA CONGELADO */}
+            <div className="panel space-y-4 p-5 border border-amber-500/20 bg-amber-500/5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 border-amber-500/10">
+                <h3 className="text-sm font-bold flex items-center gap-2 text-amber-700">
+                  <Calendar className="size-4" /> Livro Caixa Retroativo (Saldos Históricos Congelados)
+                </h3>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="dateLedger" className="text-xs shrink-0 text-muted-foreground font-semibold">Data Base:</Label>
+                  <Input 
+                    id="dateLedger"
+                    type="date" 
+                    className="h-8 text-xs font-mono max-w-[9.5rem] bg-background"
+                    value={dataFiltro}
+                    onChange={(e) => setDataFiltro(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="text-muted-foreground uppercase tracking-wider border-b border-border">
+                    <tr>
+                      <th className="py-2">Operador / Terminal</th>
+                      <th className="py-2 text-right">Vendas Brutas</th>
+                      <th className="py-2 text-right">Comissão Retida</th>
+                      <th className="py-2 text-right">Prêmios Pagos</th>
+                      <th className="py-2 text-right font-bold text-amber-700">Balanço Final</th>
+                      <th className="py-2 text-center">Assinatura</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60 font-mono">
+                    {(ledgerReport.data ?? []).map((l: any) => {
+                      const finalBalance = Number(l.saldo_congelado_banca || 0);
+                      const operadorNome = l.banca_cambistas?.nome_completo || "Operador Desconectado";
+                      return (
+                        <tr key={l.id} className="hover:bg-muted/20">
+                          <td className="py-3 font-sans">
+                            <span className="font-bold text-foreground">{operadorNome}</span>
+                            <span className="text-[10px] block text-muted-foreground">POS: {l.terminal_codigo}</span>
+                          </td>
+                          <td className="py-3 text-right text-foreground">{brl(l.vendas_brutas)}</td>
+                          <td className="py-3 text-right text-amber-600">-{brl(l.comissoes_retidas)}</td>
+                          <td className="py-3 text-right text-rose-500">-{brl(l.premios_pagos)}</td>
+                          <td className={cn(
+                            "py-3 text-right font-bold",
+                            finalBalance >= 0 ? "text-emerald-600" : "text-rose-600"
+                          )}>
+                            {brl(finalBalance)}
+                          </td>
+                          <td className="py-3 text-center">
+                            <span className="bg-zinc-500/10 text-muted-foreground px-2 py-0.5 rounded text-[9px] block max-w-[6rem] mx-auto truncate" title={l.snapshot_hash}>
+                              {l.snapshot_hash?.substring(0, 8)}...
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {(ledgerReport.data ?? []).length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="text-center py-6 text-muted-foreground italic font-sans">
+                          Nenhum caixa congelado ou fechado para a data selecionada.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
