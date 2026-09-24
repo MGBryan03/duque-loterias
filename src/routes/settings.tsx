@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, Printer, ShieldAlert, Percent, Coins } from "lucide-react";
+import { KeyRound, Printer, ShieldAlert, Percent, Coins, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { ReceiptPreview } from "@/components/ReceiptPreview";
@@ -28,16 +28,10 @@ import { TerminalConfig, BilheteBichoPrint } from "../integrations/supabase/type
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Configurações de hardware e SDK — Sorteios Core" },
+      { title: "Configurações de hardware e limites — Sorteios Core" },
       {
         name: "description",
-        content:
-          "Ative o SDK da impressora de cada terminal e veja o cupom térmico que cada driver produz.",
-      },
-      { property: "og:title", content: "Configurações de hardware e SDK" },
-      {
-        property: "og:description",
-        content: "Código de ativação do SDK, pré-visualização do cupom e teste de impressão.",
+        content: "Configure SDKs de impressora, limites de caixa e taxas de comissão dos terminais.",
       },
     ],
   }),
@@ -67,8 +61,9 @@ function SettingsPage() {
   const [unlocked, setUnlocked] = useState(false);
   const [layout, setLayout] = useState<ReceiptLayout | null>(null);
   
-  // Estado para capturar as taxas em tempo de digitação na tabela
+  // Armazena as taxas e os limites digitados na tabela
   const [rates, setRates] = useState<Record<string, string>>({});
+  const [limits, setLimits] = useState<Record<string, string>>({});
 
   const executarTesteImpressaoReal = async () => {
     if (pin.length < 4) {
@@ -109,14 +104,20 @@ function SettingsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("terminals")
-        .select("id,code,sdk_code,printer_status")
+        .select("id,code,sdk_code,printer_status,max_cash_limit")
         .order("code");
       if (error) throw error;
+      
+      // Popula o estado inicial de limites com os valores buscados do banco
+      const initialLimits: Record<string, string> = {};
+      data?.forEach(t => {
+        initialLimits[t.id] = String(t.max_cash_limit || "1000.00");
+      });
+      setLimits(prev => ({ ...initialLimits, ...prev }));
       return data;
     },
   });
 
-  // Consulta para puxar a tabela de comissões dinâmica criada no Supabase
   const commissions = useQuery({
     queryKey: ["terminal-commissions-list"],
     queryFn: async () => {
@@ -125,7 +126,6 @@ function SettingsPage() {
         .select("*");
       if (error) throw error;
       
-      // Popula o estado inicial de digitação com os valores salvos no banco
       const initialRates: Record<string, string> = {};
       data?.forEach(c => {
         initialRates[c.terminal_id] = String(c.commission_rate);
@@ -137,8 +137,8 @@ function SettingsPage() {
 
   useEffect(() => {
     if (!terminalId && terminals.data?.length) {
-      setTerminalId(terminals.data[0]!.id);
-      setSdk(terminals.data[0]!.sdk_code);
+      setTerminalId(terminals.data!.id);
+      setSdk(terminals.data!.sdk_code);
     }
   }, [terminals.data, terminalId]);
 
@@ -163,23 +163,31 @@ function SettingsPage() {
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
-  // Nova mutação dedicada a salvar a comissão customizada alterada na linha
-  const saveCommission = useMutation({
-    mutationFn: async ({ tId, rate }: { tId: string; rate: number }) => {
-      const { error } = await supabase
+  // Salva as duas regras simultaneamente no banco (Comissão na tabela auxiliar e Limite na tabela principal)
+  const saveTerminalRules = useMutation({
+    mutationFn: async ({ tId, rate, limit }: { tId: string; rate: number; limit: number }) => {
+      const updateComm = supabase
         .from("terminal_commissions")
         .upsert({ terminal_id: tId, commission_rate: rate }, { onConflict: "terminal_id" });
-      if (error) throw error;
+        
+      const updateLimit = supabase
+        .from("terminals")
+        .update({ max_cash_limit: limit })
+        .eq("id", tId);
+
+      const [resComm, resLimit] = await Promise.all([updateComm, updateLimit]);
+      if (resComm.error) throw resComm.error;
+      if (resLimit.error) throw resLimit.error;
     },
     onSuccess: () => {
-      toast.success("Taxa de comissão atualizada");
+      toast.success("Regras financeiras salvas com sucesso!");
       qc.invalidateQueries({ queryKey: ["terminal-commissions-list"] });
+      qc.invalidateQueries({ queryKey: ["settings-terminals"] });
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
-
-   return (
+    return (
     <AppShell
       title="Configurações · Hardware · Impressora"
       subtitle="Área restrita a administradores"
@@ -201,7 +209,7 @@ function SettingsPage() {
             <KeyRound className="size-4 text-primary" aria-hidden /> Confirmação adicional
           </h2>
           <p className="text-sm text-muted-foreground">
-            Digite o PIN operacional para liberar as configurações de hardware.
+            Digite o PIN operacional para liberar as configurações de hardware e limites.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="pin">PIN</Label>
@@ -217,7 +225,7 @@ function SettingsPage() {
             className="w-full"
             onClick={executarTesteImpressaoReal}
           >
-            Ativar SDK neste terminal 
+            Acessar Painel de Controle
           </Button>
           <p className="text-[11px] text-muted-foreground">
             O PIN é uma segunda barreira de operação. A autorização real é verificada no servidor a
@@ -278,14 +286,14 @@ function SettingsPage() {
               </Button>
             </div>
 
-            {/* NOVO CARD 2: GERENCIAMENTO DE COMISSÕES CUSTOMIZADAS POR CAMBISTA */}
+            {/* CARD 2: GERENCIAMENTO AVANÇADO DE COMISSÕES E LIMITES DE CRÉDITO */}
             <div className="panel space-y-4 p-5">
               <div className="flex items-center justify-between border-b pb-2">
                 <h3 className="text-sm font-semibold flex items-center gap-2">
-                  <Percent className="size-4 text-emerald-500" /> Taxas de Comissão por Cambista / POS
+                  <ShieldCheck className="size-4 text-emerald-500" /> Regras Financeiras e Limites de Caixa
                 </h3>
                 <span className="text-[11px] font-medium bg-emerald-500/10 text-emerald-500 px-2 py-0.5 rounded-full">
-                  Automático
+                  Fiel às Regras
                 </span>
               </div>
               
@@ -294,17 +302,21 @@ function SettingsPage() {
                   <thead className="text-muted-foreground uppercase tracking-wider border-b border-border">
                     <tr>
                       <th className="py-2">Máquina POS</th>
-                      <th className="py-2">Porcentagem (%)</th>
+                      <th className="py-2 text-center">Comissão (%)</th>
+                      <th className="py-2 text-center">Limite Diário (R$)</th>
                       <th className="py-2 text-right">Ação</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {(terminals.data ?? []).map((t) => {
                       const currentRate = rates[t.id] || "10.00";
+                      const currentLimit = limits[t.id] || "1000.00";
                       return (
                         <tr key={t.id} className="hover:bg-muted/30">
                           <td className="py-3 font-mono font-bold text-primary">{t.code}</td>
-                          <td className="py-3 max-w-[5rem]">
+                          
+                          {/* Coluna da Taxa de Comissão */}
+                          <td className="py-3 px-2 max-w-[6rem]">
                             <Input
                               type="number"
                               step="0.5"
@@ -318,15 +330,37 @@ function SettingsPage() {
                               }}
                             />
                           </td>
+
+                          {/* Coluna do Limite Máximo de Caixa */}
+                          <td className="py-3 px-2 max-w-[7rem]">
+                            <Input
+                              type="number"
+                              step="50"
+                              min="0"
+                              className="h-8 font-mono text-center text-xs font-semibold text-emerald-600"
+                              value={currentLimit}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setLimits(prev => ({ ...prev, [t.id]: val }));
+                              }}
+                            />
+                          </td>
+
+                          {/* Botão Unificado para Salvar Ambas as Regras */}
                           <td className="py-3 text-right">
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-7 text-[11px] border-emerald-500/30 text-emerald-500 hover:bg-emerald-500 hover:text-white"
-                              disabled={saveCommission.isPending}
+                              className="h-7 text-[11px] border-emerald-500/30 text-emerald-500 hover:bg-emerald-500 hover:text-white font-medium"
+                              disabled={saveTerminalRules.isPending}
                               onClick={() => {
                                 const numericRate = Number(rates[t.id] || 10.00);
-                                saveCommission.mutate({ tId: t.id, rate: numericRate });
+                                const numericLimit = Number(limits[t.id] || 1000.00);
+                                saveTerminalRules.mutate({ 
+                                  tId: t.id, 
+                                  rate: numericRate, 
+                                  limit: numericLimit 
+                                });
                               }}
                             >
                               Aplicar
@@ -339,7 +373,7 @@ function SettingsPage() {
                 </table>
               </div>
               <p className="text-[10px] text-muted-foreground italic">
-                * Modificações nas taxas alteram instantaneamente o lucro líquido dos próximos cupons processados no PDV.
+                * Caso o somatório das vendas diárias de um terminal atinja o limite estabelecido acima, o sistema travará a emissão de novos bilhetes imediatamente até a prestação de contas.
               </p>
             </div>
           </div>
