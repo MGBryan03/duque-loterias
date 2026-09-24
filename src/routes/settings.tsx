@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, Printer, ShieldAlert, Percent, Coins, ShieldCheck } from "lucide-react";
+import { KeyRound, Printer, ShieldAlert, Percent, Coins, ShieldCheck, Users, UserPlus, ToggleLeft, ToggleRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { ReceiptPreview } from "@/components/ReceiptPreview";
@@ -61,9 +61,14 @@ function SettingsPage() {
   const [unlocked, setUnlocked] = useState(false);
   const [layout, setLayout] = useState<ReceiptLayout | null>(null);
   
-  // Armazena as taxas e os limites digitados na tabela
   const [rates, setRates] = useState<Record<string, string>>({});
   const [limits, setLimits] = useState<Record<string, string>>({});
+
+  // FORMULÁRIO DE CADASTRO DE NOVO OPERADOR (CAMBISTA)
+  const [newNovoNome, setNewNovoNome] = useState("");
+  const [newUsuario, setNewUsuario] = useState("");
+  const [newSenha, setNewSenha] = useState("");
+  const [newTerminalLink, setNewTerminalLink] = useState("");
 
   const executarTesteImpressaoReal = async () => {
     if (pin.length < 4) {
@@ -108,7 +113,6 @@ function SettingsPage() {
         .order("code");
       if (error) throw error;
       
-      // Popula o estado inicial de limites com os valores buscados do banco
       const initialLimits: Record<string, string> = {};
       data?.forEach(t => {
         initialLimits[t.id] = String(t.max_cash_limit || "1000.00");
@@ -131,6 +135,19 @@ function SettingsPage() {
         initialRates[c.terminal_id] = String(c.commission_rate);
       });
       setRates(prev => ({ ...initialRates, ...prev }));
+      return data;
+    },
+  });
+
+  // CONSULTA VIVA PARA TRAZER OS CAMBISTAS DO BANCO DE DADOS
+  const cambistasList = useQuery({
+    queryKey: ["banca-cambistas-list"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("banca_cambistas")
+        .select("id, usuario, senha_texto, nome_completo, status, terminal_id, terminals(code)")
+        .order("nome_completo");
+      if (error) throw error;
       return data;
     },
   });
@@ -163,7 +180,6 @@ function SettingsPage() {
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
-  // Salva as duas regras simultaneamente no banco (Comissão na tabela auxiliar e Limite na tabela principal)
   const saveTerminalRules = useMutation({
     mutationFn: async ({ tId, rate, limit }: { tId: string; rate: number; limit: number }) => {
       const updateComm = supabase
@@ -187,7 +203,49 @@ function SettingsPage() {
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
-    return (
+  // MUTATION PARA SALVAR UM NOVO CAMBISTA OPERACIONAL NO SUPABASE
+  const createCambista = useMutation({
+    mutationFn: async () => {
+      if (!newNovoNome || !newUsuario || !newSenha) throw new Error("Preencha todos os campos obrigatórios");
+      const { error } = await supabase
+        .from("banca_cambistas")
+        .insert({
+          nome_completo: newNovoNome,
+          usuario: newUsuario.toLowerCase().trim(),
+          senha_texto: newSenha,
+          terminal_id: newTerminalLink || null,
+          status: "ATIVO"
+        });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Novo cambista registrado com sucesso!");
+      setNewNovoNome("");
+      setNewUsuario("");
+      setNewSenha("");
+      setNewTerminalLink("");
+      qc.invalidateQueries({ queryKey: ["banca-cambistas-list"] });
+    },
+    onError: (e: Error) => toast.error(friendlyError(e.message)),
+  });
+
+  // MUTATION PARA ATIVAR/BLOQUEAR INSTANTANEAMENTE O ACESSO DO CAMBISTA
+  const toggleCambistaStatus = useMutation({
+    mutationFn: async ({ cId, currentStatus }: { cId: string; currentStatus: string }) => {
+      const nextStatus = currentStatus === "ATIVO" ? "BLOQUEADO" : "ATIVO";
+      const { error } = await supabase
+        .from("banca_cambistas")
+        .update({ status: nextStatus })
+        .eq("id", cId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Status do operador atualizado!");
+      qc.invalidateQueries({ queryKey: ["banca-cambistas-list"] });
+    },
+    onError: (e: Error) => toast.error(friendlyError(e.message)),
+  });
+  return (
     <AppShell
       title="Configurações · Hardware · Impressora"
       subtitle="Área restrita a administradores"
@@ -209,7 +267,7 @@ function SettingsPage() {
             <KeyRound className="size-4 text-primary" aria-hidden /> Confirmação adicional
           </h2>
           <p className="text-sm text-muted-foreground">
-            Digite o PIN operacional para liberar as configurações de hardware e limites.
+            Digite o PIN operacional para liberar as configurações de hardware, limites e cambistas.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="pin">PIN</Label>
@@ -292,9 +350,6 @@ function SettingsPage() {
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <ShieldCheck className="size-4 text-emerald-500" /> Regras Financeiras e Limites de Caixa
                 </h3>
-                <span className="text-[11px] font-medium bg-emerald-500/10 text-emerald-500 px-2 py-0.5 rounded-full">
-                  Fiel às Regras
-                </span>
               </div>
               
               <div className="overflow-x-auto">
@@ -314,8 +369,6 @@ function SettingsPage() {
                       return (
                         <tr key={t.id} className="hover:bg-muted/30">
                           <td className="py-3 font-mono font-bold text-primary">{t.code}</td>
-                          
-                          {/* Coluna da Taxa de Comissão */}
                           <td className="py-3 px-2 max-w-[6rem]">
                             <Input
                               type="number"
@@ -324,14 +377,9 @@ function SettingsPage() {
                               max="100"
                               className="h-8 font-mono text-center text-xs"
                               value={currentRate}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setRates(prev => ({ ...prev, [t.id]: val }));
-                              }}
+                              onChange={(e) => setRates(prev => ({ ...prev, [t.id]: e.target.value }))}
                             />
                           </td>
-
-                          {/* Coluna do Limite Máximo de Caixa */}
                           <td className="py-3 px-2 max-w-[7rem]">
                             <Input
                               type="number"
@@ -339,14 +387,9 @@ function SettingsPage() {
                               min="0"
                               className="h-8 font-mono text-center text-xs font-semibold text-emerald-600"
                               value={currentLimit}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setLimits(prev => ({ ...prev, [t.id]: val }));
-                              }}
+                              onChange={(e) => setLimits(prev => ({ ...prev, [t.id]: e.target.value }))}
                             />
                           </td>
-
-                          {/* Botão Unificado para Salvar Ambas as Regras */}
                           <td className="py-3 text-right">
                             <Button
                               size="sm"
@@ -356,11 +399,7 @@ function SettingsPage() {
                               onClick={() => {
                                 const numericRate = Number(rates[t.id] || 10.00);
                                 const numericLimit = Number(limits[t.id] || 1000.00);
-                                saveTerminalRules.mutate({ 
-                                  tId: t.id, 
-                                  rate: numericRate, 
-                                  limit: numericLimit 
-                                });
+                                saveTerminalRules.mutate({ tId: t.id, rate: numericRate, limit: numericLimit });
                               }}
                             >
                               Aplicar
@@ -372,9 +411,131 @@ function SettingsPage() {
                   </tbody>
                 </table>
               </div>
-              <p className="text-[10px] text-muted-foreground italic">
-                * Caso o somatório das vendas diárias de um terminal atinja o limite estabelecido acima, o sistema travará a emissão de novos bilhetes imediatamente até a prestação de contas.
-              </p>
+            </div>
+            {/* CARD 3: CENTRAL DE CADASTRO E GERENCIAMENTO DE CAMBISTAS */}
+            <div className="panel space-y-5 p-5 border border-primary/20 bg-primary/5">
+              <div className="flex items-center justify-between border-b pb-2 border-primary/10">
+                <h3 className="text-sm font-bold flex items-center gap-2 text-primary">
+                  <Users className="size-4" /> Gestão de Cambistas / Operadores de Máquinas
+                </h3>
+              </div>
+
+              {/* Formulário Inline de Cadastro Rápido */}
+              <div className="bg-background/60 p-4 rounded-lg border border-border/80 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <UserPlus className="size-3.5 text-primary" /> Registrar Novo Operador de Rua
+                </h4>
+                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 items-end">
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px]">Nome Completo</Label>
+                    <Input 
+                      placeholder="Ex: Carlos Silva Centro" 
+                      className="h-8 text-xs"
+                      value={newNovoNome}
+                      onChange={(e) => setNewNovoNome(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px]">Usuário (Acesso POS)</Label>
+                    <Input 
+                      placeholder="Ex: carlosh2" 
+                      className="h-8 text-xs font-mono"
+                      value={newUsuario}
+                      onChange={(e) => setNewUsuario(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px]">Senha Numérica rápida</Label>
+                    <Input 
+                      type="password"
+                      placeholder="Ex: 5544" 
+                      className="h-8 text-xs font-mono"
+                      value={newSenha}
+                      onChange={(e) => setNewSenha(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px]">Vincular Máquina POS</Label>
+                    <Select value={newTerminalLink} onValueChange={setNewTerminalLink}>
+                      <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Opcional" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Nenhuma</SelectItem>
+                        {(terminals.data ?? []).map((t) => (
+                          <SelectItem key={t.id} value={t.id}>Terminal {t.code}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <Button 
+                  size="sm" 
+                  className="w-full h-8 text-xs font-bold gap-1.5 mt-2"
+                  disabled={createCambista.isPending || !newNovoNome || !newUsuario || !newSenha}
+                  onClick={() => createCambista.mutate()}
+                >
+                  Confirmar Cadastro de Operador
+                </Button>
+              </div>
+
+              {/* Tabela de Listagem de Operadores Cadastrados */}
+              <div className="overflow-x-auto pt-2">
+                <table className="w-full text-xs text-left">
+                  <thead className="text-muted-foreground uppercase tracking-wider border-b border-border">
+                    <tr>
+                      <th className="py-2">Operador / Nome</th>
+                      <th className="py-2">Login POS</th>
+                      <th className="py-2">Senha</th>
+                      <th className="py-2">Terminal Fixado</th>
+                      <th className="py-2 text-center">Status</th>
+                      <th className="py-2 text-right">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {(cambistasList.data ?? []).map((c) => (
+                      <tr key={c.id} className="hover:bg-muted/30">
+                        <td className="py-3 font-medium text-foreground">{c.nome_completo}</td>
+                        <td className="py-3 font-mono text-primary font-bold">{c.usuario}</td>
+                        <td className="py-3 font-mono text-muted-foreground">••••</td>
+                        <td className="py-3 font-mono text-xs">
+                          {c.terminals ? `POS — ${c.terminals.code}` : "Livre (Qualquer)"}
+                        </td>
+                        <td className="py-3 text-center">
+                          <span className={cn(
+                            "px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                            c.status === "ATIVO" 
+                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" 
+                              : "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                          )}>
+                            {c.status}
+                          </span>
+                        </td>
+                        <td className="py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className={cn(
+                              "h-7 px-2 text-xs font-medium gap-1",
+                              c.status === "ATIVO" ? "text-rose-500 hover:bg-rose-500/10" : "text-emerald-500 hover:bg-emerald-500/10"
+                            )}
+                            disabled={toggleCambistaStatus.isPending}
+                            onClick={() => toggleCambistaStatus.mutate({ cId: c.id, currentStatus: c.status })}
+                          >
+                            {c.status === "ATIVO" ? (
+                              <>
+                                <ToggleLeft className="size-4" /> Bloquear
+                              </>
+                            ) : (
+                              <>
+                                <ToggleRight className="size-4" /> Ativar
+                              </>
+                            )}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 
