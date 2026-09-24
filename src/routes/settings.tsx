@@ -37,18 +37,19 @@ export const Route = createFileRoute("/settings")({
 });
 
 const SAMPLE = {
-  ticketNumber: "20260919-AB12CD34EF",
+  ticketNumber: "20260924-AB12CD",
   verificationCode: "9F2C71A0B3D8",
   securityHash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  drawCode: "MEGA-DEMO-01",
-  lotteryName: "Mega — 6 dezenas",
-  betSummary: ["04 - 11 - 23 - 35 - 42 - 58"],
-  amount: 2.5,
-  issuedAt: "19/09/2026 20:41:03",
-  retailerName: "Rede Demo Centro (FICTÍCIO)",
-  terminalCode: "POS-01",
-  drawAt: "19/09/2026 21:00:00",
+  drawCode: "MGE-HOJE-01",
+  lotteryName: "Jogo do Bicho Core",
+  betSummary: ["MILHAR [1º Prêmio]: 1234"],
+  amount: 2.0,
+  issuedAt: "24/09/2026 19:03:00",
+  retailerName: "Banca Oficial Sorteios",
+  terminalCode: "POS-ADMIN-01",
+  drawAt: "24/09/2026 21:00:00",
 };
+
 
 function SettingsPage() {
   const qc = useQueryClient();

@@ -63,12 +63,12 @@ function DashboardPage() {
           .maybeSingle(),
         supabase.from("view_cambistas_fechamento_diario").select("*")
       ]);
-      
+
       const t = terminals.data ?? [];
       const d = draws.data ?? [];
       const k = tickets.data ?? [];
       const report = closureReport.data ?? [];
-      
+
       const hoje = new Date().toISOString().split('T');
       const ticketsHoje = k.filter(x => x.created_at?.startsWith(hoje));
 
@@ -79,31 +79,29 @@ function DashboardPage() {
         drawsOpen: d.filter((x) => x.status === "OPEN").length,
         drawsClosed: d.filter((x) => ["CLOSED", "CLOSING", "DRAWN"].includes(x.status)).length,
         ticketCount: ticketsHoje.length,
-        
+
         volume: ticketsHoje.reduce((s, x) => s + Number(x.amount || 0), 0),
         commissions: ticketsHoje.reduce((s, x) => s + Number(x.commission_amount || 0), 0),
         prizesPaid: k.reduce((s, x) => s + Number(x.prize_won || 0), 0),
         netVolume: ticketsHoje.reduce((s, x) => s + Number(x.net_amount || 0), 0),
-        
+
         lastDraw: lastDraw.data,
         cambistasReport: report
       };
     },
   });
 
-  // 📡 ATIVAÇÃO DO CANAL WEBSOCKET UNIVERSAL (Sintonizado com Maquininhas Reais e Simuladores Lovable)
+  // 📡 ATIVAÇÃO DO CANAL WEBSOCKET UNIVERSAL (Sintonizado com Maquininhas e Simuladores)
   useEffect(() => {
-    // Configura o canal forçando o recebimento de Broadcast de fontes terceiras (White Label / APKs de rua)
     const channel = supabase
       .channel("live-pos-antenna-changes", {
         config: {
           broadcast: { 
-            ack: false, // Não exige confirmação lenta de recebimento (Garante velocidade)
-            self: true  // Permite escutar a si mesmo e a instâncias cruzadas de navegadores
+            ack: false, 
+            self: true  
           }
         }
       })
-      // 1. Monitora atualizações nas antenas físicas de hardware
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "terminals" },
@@ -117,38 +115,33 @@ function DashboardPage() {
           }
         }
       )
-      // 2. INTERCEPTADOR MESTRE DE BROADCAST DA MAQUININHA / SIMULADOR LOVABLE
+      // INTERCEPTADOR DE BROADCAST PADRONIZADO COM A NOVA ROTA MESTRE
       .on("broadcast", { event: "bet-placed" }, async (payload) => {
-        // Puxa o payload envelopado de forma flexível (aceita o padrão bruto do simulador)
         const aposta = payload.payload || payload;
-        console.log("📡 Sinal de Aposta Capturado via WebSocket:", aposta);
-
-        // Se o pacote vier vazio ou sem os dados mínimos, ignora para não travar a tela
-        if (!aposta || (!aposta.terminal_id && !aposta.maquina)) return;
+        if (!aposta) return;
 
         try {
-          // Grava a aposta em background disparando a nossa procedure inteligente de banco de dados
+          // CHAMADA RIGOROSAMENTE PADRONIZADA COM A FUNÇÃO OFICIAL DO BANCO
           const { error } = await supabase.rpc("create_ticket_v2", {
-            _draw_id: aposta.concurso_id || "a189f7dd-b7b5-4dab-b9d5-fe7511c5fe7a", // Fallback seguro
-            _terminal_id: aposta.terminal_id || "46903f0b-d9b8-4nan-b8bd-33f7fafc9d64",
-            _cambista_usuario: aposta.operador || aposta.retailerName || "cambista01",
-            _bet_data: {
+            amount: Number(aposta.valor || aposta.amount || 2.00),
+            bet_payload: {
               game: "BICHO",
               type: String(aposta.modalidade || aposta.type || "milhar").toUpperCase(),
-              number: String(aposta.palpite || aposta.numberText || "1234"),
+              number: String(aposta.palpite || aposta.number || "1234"),
               position: "1"
             },
-            _amount: Number(aposta.valor || aposta.amount || 2.00),
-            _client_request_id: "WS-" + Math.floor(100000 + Math.random() * 900000)
+            cambista_usuario: aposta.operador || "cambista01",
+            client_request_id: "WS-" + Math.floor(100000 + Math.random() * 900000),
+            draw_id: aposta.concurso_id || aposta.draw_id,
+            terminal_id: aposta.terminal_id
           });
 
           if (error) throw error;
 
-          // Avisa o React que o caixa mudou e atualiza os 6 cards na hora sem dar F5!
           qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
-          toast.success(`🎰 Aposta via Maquininha Processada com Sucesso!`);
+          toast.success(`🎰 Nova aposta processada via WebSocket!`);
         } catch (err: any) {
-          console.error("Erro interno ao processar broadcast da máquina de rua:", err);
+          console.error("Erro no processamento do broadcast de rota:", err);
         }
       })
       .subscribe((status) => {
@@ -163,6 +156,7 @@ function DashboardPage() {
       supabase.removeChannel(channel);
     };
   }, [qc]);
+
 
 
 
@@ -236,8 +230,8 @@ function DashboardPage() {
           </div>
           <span className={cn(
             "text-[10px] font-bold px-2 py-0.5 rounded-full border",
-            wsConnected 
-              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" 
+            wsConnected
+              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
               : "bg-rose-500/10 text-rose-500 border-rose-500/20"
           )}>
             {wsConnected ? "CONECTADO / ESCUTANDO TERMINAIS" : "DESCONECTADO"}
@@ -352,8 +346,8 @@ function DashboardPage() {
                 <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-5 items-end">
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Cód. Identificador</Label>
-                    <Input 
-                      placeholder="Ex: POS-01" 
+                    <Input
+                      placeholder="Ex: POS-01"
                       className="h-8 text-xs font-mono uppercase"
                       value={posCode}
                       onChange={(e) => setPosCode(e.target.value)}
@@ -361,8 +355,8 @@ function DashboardPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Nº de Série da Máquina (Serial)</Label>
-                    <Input 
-                      placeholder="Ex: SN-827391823" 
+                    <Input
+                      placeholder="Ex: SN-827391823"
                       className="h-8 text-xs font-mono"
                       value={posSerial}
                       onChange={(e) => setPosSerial(e.target.value)}
@@ -370,8 +364,8 @@ function DashboardPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Chave de Ativação API</Label>
-                    <Input 
-                      placeholder="Ex: CHAVE-TOKEN-99" 
+                    <Input
+                      placeholder="Ex: CHAVE-TOKEN-99"
                       className="h-8 text-xs font-mono"
                       value={posKey}
                       onChange={(e) => setPosKey(e.target.value)}
@@ -401,8 +395,8 @@ function DashboardPage() {
                     </Select>
                   </div>
                 </div>
-                <Button 
-                  size="sm" 
+                <Button
+                  size="sm"
                   className="w-full h-8 text-xs font-bold gap-1.5 mt-2 bg-indigo-600 hover:bg-indigo-700 text-white"
                   disabled={provisionTerminal.isPending || !posCode || !posSerial || !posKey}
                   onClick={() => provisionTerminal.mutate()}
@@ -444,7 +438,7 @@ function DashboardPage() {
                           <span className={cn(
                             "px-2 py-0.5 rounded-full text-[10px] font-bold font-sans",
                             t.hardware_status === "ATIVADO" ? "bg-emerald-500/10 text-emerald-500" :
-                            t.hardware_status === "BLOQUEADO" ? "bg-rose-500/10 text-rose-500" : "bg-amber-500/10 text-amber-500"
+                              t.hardware_status === "BLOQUEADO" ? "bg-rose-500/10 text-rose-500" : "bg-amber-500/10 text-amber-500"
                           )}>
                             {t.hardware_status?.replace("_", " ")}
                           </span>
