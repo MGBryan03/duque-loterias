@@ -43,6 +43,34 @@ export const Route = createFileRoute("/pdv")({
 
 type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR" | "MILHAR_INVERTIDA" | "CENTENA_INVERTIDA" | "DUQUE_GRUPO" | "TERNO_GRUPO" | "DUQUE_DEZENA";
 
+const BICHO_DICIONARIO: Record<string, { nome: string; emoji: string }> = {
+  "1": { nome: "Avestruz", emoji: "🦩" },
+  "2": { nome: "Águia", emoji: "🦅" },
+  "3": { nome: "Burro", emoji: "🫏" },
+  "4": { nome: "Borboleta", emoji: "🦋" },
+  "5": { nome: "Cachorro", emoji: "🐶" },
+  "6": { nome: "Gato", emoji: "🐱" },
+  "7": { nome: "Carneiro", emoji: "🐑" },
+  "8": { nome: "Camelo", emoji: "🐪" },
+  "9": { nome: "Cobra", emoji: "🐍" },
+  "10": { nome: "Coelho", emoji: "🐰" },
+  "11": { nome: "Cavalo", emoji: "🐴" },
+  "12": { nome: "Elefante", emoji: "🐘" },
+  "13": { nome: "Galo", emoji: "🐓" },
+  "14": { nome: "Jacaré", emoji: "🐊" },
+  "15": { nome: "Leão", emoji: "🦁" },
+  "16": { nome: "Macaco", emoji: "🐒" },
+  "17": { nome: "Porco", emoji: "🐷" },
+  "18": { nome: "Pavão", emoji: "🦚" },
+  "19": { nome: "Peru", emoji: "🦃" },
+  "20": { nome: "Touro", emoji: "🐂" },
+  "21": { nome: "Tigre", emoji: "🐯" },
+  "22": { nome: "Urso", emoji: "🐻" },
+  "23": { nome: "Veado", emoji: "🦌" },
+  "24": { nome: "Vaca", emoji: "🐄" },
+  "25": { nome: "Vaca (Alt)", emoji: "🐮" }
+};
+
 function PdvPage() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -336,26 +364,30 @@ function PdvPage() {
                 <div className="w-full">
                   {betType === "GRUPO" || betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO" ? (
                     <div className="flex flex-wrap gap-3 w-full">
-                      <div className="space-y-1.5 flex-1 min-w-[120px]">
-                        <Label htmlFor="grp">Grupo 1 (1–25)</Label>
+                      <div className="space-y-1.5 flex-1 min-w-[150px]">
+                        <Label htmlFor="grp">Grupo 1 / Animal</Label>
                         <Select value={group} onValueChange={setGroup}>
                           <SelectTrigger id="grp"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            {Array.from({ length: 25 }, (_, i) => String(i + 1)).map((g) => (
-                              <SelectItem key={g} value={g}>Grupo {g.padStart(2, "0")}</SelectItem>
+                            {Object.entries(BICHO_DICIONARIO).map(([num, b]) => (
+                              <SelectItem key={num} value={num}>
+                                {num.padStart(2, "0")} — {b.emoji} {b.nome}
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       </div>
 
                       {(betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO") && (
-                        <div className="space-y-1.5 flex-1 min-w-[120px]">
-                          <Label htmlFor="grp2">Grupo 2 (1–25)</Label>
+                        <div className="space-y-1.5 flex-1 min-w-[150px]">
+                          <Label htmlFor="grp2">Grupo 2 / Animal</Label>
                           <Select value={group2} onValueChange={setGroup2}>
                             <SelectTrigger id="grp2"><SelectValue /></SelectTrigger>
                             <SelectContent>
-                              {Array.from({ length: 25 }, (_, i) => String(i + 1)).map((g) => (
-                                <SelectItem key={g} value={g}>Grupo {g.padStart(2, "0")}</SelectItem>
+                              {Object.entries(BICHO_DICIONARIO).map(([num, b]) => (
+                                <SelectItem key={num} value={num}>
+                                  {num.padStart(2, "0")} — {b.emoji} {b.nome}
+                                </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
@@ -363,13 +395,15 @@ function PdvPage() {
                       )}
 
                       {betType === "TERNO_GRUPO" && (
-                        <div className="space-y-1.5 flex-1 min-w-[120px]">
-                          <Label htmlFor="grp3">Grupo 3 (1–25)</Label>
+                        <div className="space-y-1.5 flex-1 min-w-[150px]">
+                          <Label htmlFor="grp3">Grupo 3 / Animal</Label>
                           <Select value={group3} onValueChange={setGroup3}>
                             <SelectTrigger id="grp3"><SelectValue /></SelectTrigger>
                             <SelectContent>
-                              {Array.from({ length: 25 }, (_, i) => String(i + 1)).map((g) => (
-                                <SelectItem key={g} value={g}>Grupo {g.padStart(2, "0")}</SelectItem>
+                              {Object.entries(BICHO_DICIONARIO).map(([num, b]) => (
+                                <SelectItem key={num} value={num}>
+                                  {num.padStart(2, "0")} — {b.emoji} {b.nome}
+                                </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
