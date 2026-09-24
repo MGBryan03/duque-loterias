@@ -7,6 +7,8 @@ import {
   Ticket as TicketIcon,
   Trophy,
   Wallet,
+  Percent,
+  Coins,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
@@ -41,18 +43,21 @@ function useDashboard() {
       const [terminals, draws, tickets, lastDraw] = await Promise.all([
         supabase.from("terminals").select("id,status"),
         supabase.from("draws").select("id,status"),
-        supabase.from("tickets").select("amount,created_at"),
+        // Puxamos também as colunas financeiras de comissão líquida do banco de dados
+        supabase.from("tickets").select("amount,commission_amount,net_amount,created_at"),
         supabase
           .from("draws")
-          .select("code,drawn_at,result_hash,status")
+          .select("code,drawn_at,hash_resultado,result,status")
           .eq("status", "DRAWN")
           .order("drawn_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
       ]);
+      
       const t = terminals.data ?? [];
       const d = draws.data ?? [];
       const k = tickets.data ?? [];
+      
       return {
         terminalsTotal: t.length,
         online: t.filter((x) => x.status === "ONLINE").length,
@@ -62,7 +67,10 @@ function useDashboard() {
         drawsOpen: d.filter((x) => x.status === "OPEN").length,
         drawsClosed: d.filter((x) => ["CLOSED", "CLOSING", "DRAWN"].includes(x.status)).length,
         ticketCount: k.length,
-        volume: k.reduce((s, x) => s + Number(x.amount), 0),
+        // Consolida o volume bruto, as comissões e o líquido real retido pela banca
+        volume: k.reduce((s, x) => s + Number(x.amount || 0), 0),
+        commissions: k.reduce((s, x) => s + Number(x.commission_amount || 0), 0),
+        netVolume: k.reduce((s, x) => s + Number(x.net_amount || 0), 0),
         lastDraw: lastDraw.data,
         backendOk: !terminals.error && !draws.error,
       };
@@ -110,7 +118,8 @@ function Dashboard() {
         <p className="text-sm text-muted-foreground">Carregando indicadores…</p>
       ) : (
         <div className="space-y-6">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {/* EXPANDIMOS O GRID DE CARDS SUPERIORES PARA INTEGRAR AS COMISSÕES E RELATÓRIOS LÍQUIDOS */}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <Stat
               label="Terminais"
               value={String(data.terminalsTotal)}
@@ -118,23 +127,32 @@ function Dashboard() {
               Icon={Cpu}
             />
             <Stat
-              label="Concursos abertos"
+              label="Concursos"
               value={String(data.drawsOpen)}
-              hint={`${data.drawsClosed} encerrados ou publicados`}
+              hint={`${data.drawsClosed} encerrados / sorteados`}
               Icon={Trophy}
             />
             <Stat
-              label="Bilhetes processados"
+              label="Bilhetes"
               value={String(data.ticketCount)}
-              hint="Somatório de todos os concursos"
+              hint="Total acumulado na rede"
               Icon={TicketIcon}
             />
             <Stat
-              label="Valor movimentado"
+              label="Volume Bruto"
               value={brl(data.volume)}
-              hint="Registrado com hash de integridade"
+              hint="Faturamento total bruto"
               Icon={Wallet}
             />
+            {/* NOVO INDICADOR DO LUCRO LÍQUIDO REAL RETIDO PELA BANCA PARCEIRA */}
+            <div className="panel p-4 border border-emerald-500/20 bg-emerald-500/5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-xs uppercase tracking-wider text-emerald-500 font-bold">Lucro Líquido</p>
+                <Coins className="size-4 shrink-0 text-emerald-500" aria-hidden />
+              </div>
+              <p className="stat-value mt-2 text-2xl font-bold text-emerald-500">{brl(data.netVolume)}</p>
+              <p className="mt-1 truncate text-[10px] text-muted-foreground">Descontado {brl(data.commissions)} de taxas</p>
+            </div>
           </div>
 
           <div className="grid gap-3 lg:grid-cols-3">
@@ -162,10 +180,14 @@ function Dashboard() {
               <h2 className="text-sm font-semibold">Último sorteio publicado</h2>
               {data.lastDraw ? (
                 <div className="mt-3 space-y-2 text-sm">
-                  <p className="font-mono text-primary">{data.lastDraw.code}</p>
-                  <p className="text-muted-foreground">{dt(data.lastDraw.drawn_at)}</p>
-                  <p className="break-all font-mono text-[11px] text-muted-foreground">
-                    {data.lastDraw.result_hash?.slice(0, 40)}…
+                  <p className="font-mono text-primary font-bold">{data.lastDraw.code}</p>
+                  {/* EXIBIÇÃO CLARA E DIRETA DAS DEZENAS OFICIAIS DO RESULTADO NO PAINEL */}
+                  <div className="my-1 rounded bg-muted p-2 text-center font-mono text-xs font-bold text-emerald-500 border border-emerald-500/10">
+                    Resultado: {data.lastDraw.result || "Apurado"}
+                  </div>
+                  <p className="text-muted-foreground text-xs">{dt(data.lastDraw.drawn_at)}</p>
+                  <p className="break-all font-mono text-[9px] text-muted-foreground opacity-70">
+                    Hash: {data.lastDraw.hash_resultado ? data.lastDraw.hash_resultado.slice(0, 40) : "—"}…
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {relative(data.lastDraw.drawn_at)}
