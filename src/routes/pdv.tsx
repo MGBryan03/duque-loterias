@@ -60,6 +60,10 @@ function PdvPage() {
   const [amount, setAmount] = useState("2.50");
   const [requestId, setRequestId] = useState(() => clientRequestId());
   const [receipt, setReceipt] = useState<{ layout: ReceiptLayout; qr: string } | null>(null);
+  const [group2, setGroup2] = useState("2");
+  const [group3, setGroup3] = useState("3");
+  const [numberText2, setNumberText2] = useState("");
+
 
   const terminals = useQuery({
     queryKey: ["pdv-terminals"],
@@ -283,48 +287,95 @@ function PdvPage() {
                   </Button>
                 ))}
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {betType === "GRUPO" ? (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="grp">
-                      Grupo (1–25)
-                    </Label>
-                    <Select value={group} onValueChange={setGroup}>
-                      <SelectTrigger id="grp">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Array.from({ length: 25 }, (_, i) => String(i + 1)).map((g) => (
-                          <SelectItem key={g} value={g}>
-                            Grupo {g.padStart(2, "0")}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="num">
-                      Número ({maxDigits} dígitos)
-                    </Label>
-                    <Input
-                      id="num"
-                      inputMode="numeric"
-                      className="font-mono text-lg tracking-[0.4em]"
-                      maxLength={maxDigits}
-                      value={numberText}
-                      onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
-                    />
-                  </div>
-                )}
-                <div className="space-y-1.5">
-                  <Label htmlFor="pos">
-                    Prêmio / posição (1–6)
-                  </Label>
+              
+              <div className="flex flex-col gap-4 border-t pt-4">
+                <div className="w-full">
+                  {betType === "GRUPO" || betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO" ? (
+                    <div className="flex flex-wrap gap-3 w-full">
+                      <div className="space-y-1.5 flex-1 min-w-[120px]">
+                        <Label htmlFor="grp">Grupo 1 (1–25)</Label>
+                        <Select value={group} onValueChange={setGroup}>
+                          <SelectTrigger id="grp"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {Array.from({ length: 25 }, (_, i) => String(i + 1)).map((g) => (
+                              <SelectItem key={g} value={g}>Grupo {g.padStart(2, "0")}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {(betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO") && (
+                        <div className="space-y-1.5 flex-1 min-w-[120px]">
+                          <Label htmlFor="grp2">Grupo 2 (1–25)</Label>
+                          <Select value={group2} onValueChange={setGroup2}>
+                            <SelectTrigger id="grp2"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {Array.from({ length: 25 }, (_, i) => String(i + 1)).map((g) => (
+                                <SelectItem key={g} value={g}>Grupo {g.padStart(2, "0")}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+
+                      {betType === "TERNO_GRUPO" && (
+                        <div className="space-y-1.5 flex-1 min-w-[120px]">
+                          <Label htmlFor="grp3">Grupo 3 (1–25)</Label>
+                          <Select value={group3} onValueChange={setGroup3}>
+                            <SelectTrigger id="grp3"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {Array.from({ length: 25 }, (_, i) => String(i + 1)).map((g) => (
+                                <SelectItem key={g} value={g}>Grupo {g.padStart(2, "0")}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                  ) : betType === "DUQUE_DEZENA" ? (
+                    <div className="flex gap-3 w-full">
+                      <div className="space-y-1.5 flex-1">
+                        <Label htmlFor="num1">1ª Dezena</Label>
+                        <Input
+                          id="num1"
+                          inputMode="numeric"
+                          className="font-mono text-center text-lg"
+                          maxLength={2}
+                          value={numberText}
+                          onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
+                        />
+                      </div>
+                      <div className="space-y-1.5 flex-1">
+                        <Label htmlFor="num2">2ª Dezena</Label>
+                        <Input
+                          id="num2"
+                          inputMode="numeric"
+                          className="font-mono text-center text-lg"
+                          maxLength={2}
+                          value={numberText2}
+                          onChange={(e) => setNumberText2(e.target.value.replace(/\D/g, ""))}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 w-full">
+                      <Label htmlFor="num">Número ({maxDigits} dígitos)</Label>
+                      <Input
+                        id="num"
+                        inputMode="numeric"
+                        className="font-mono text-lg tracking-[0.4em]"
+                        maxLength={maxDigits}
+                        value={numberText}
+                        onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 w-full border-t pt-3">
+                  <Label htmlFor="pos">Prêmio / posição</Label>
                   <Select value={position} onValueChange={setPosition}>
-                    <SelectTrigger id="pos">
-                      <SelectValue />
-                    </SelectTrigger>
+                    <SelectTrigger id="pos"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="1">1º Prêmio (Cabeça)</SelectItem>
                       <SelectItem value="5">1º ao 5º (Cercado)</SelectItem>
@@ -336,6 +387,7 @@ function PdvPage() {
               </div>
             </div>
           ) : null}
+
 
           {/* VOLANTE NUMÉRICO ORIGINAL SE FOR MEGA/QUINA */}
           {lottery && lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho ? (
