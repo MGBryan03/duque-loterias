@@ -42,7 +42,6 @@ export const Route = createFileRoute("/pdv")({
 });
 
 type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR";
-
 function PdvPage() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -121,9 +120,12 @@ function PdvPage() {
     setNumberText("");
   }, [drawId]);
 
+  const isTraditionalBicho = useMemo(() => {
+    return draw?.game_type === "BICHO" || lottery?.code === "BICHO";
+  }, [draw, lottery]);
   const betData = useMemo(() => {
     if (!lottery) return null;
-    if (lottery.engine === "NUMERIC_SELECT")
+    if (lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho)
       return { game: lottery.code, numbers: [...numbers].sort((a, b) => a - b) };
     if (betType === "GRUPO")
       return {
@@ -138,7 +140,7 @@ function PdvPage() {
       number: numberText,
       position: Number(position),
     };
-  }, [lottery, numbers, betType, group, numberText, position]);
+  }, [lottery, numbers, betType, group, numberText, position, isTraditionalBicho]);
 
   const betSummary = useMemo(() => {
     if (!betData) return [];
@@ -203,6 +205,8 @@ function PdvPage() {
   const closingIn = countdown(draw?.close_at, now);
   const closed = draw ? new Date(draw.close_at).getTime() <= now : false;
 
+  const currentTypeCfg = cfg.types?.[betType] ?? {};
+  const maxDigits = currentTypeCfg.digits ?? (betType === "MILHAR" ? 4 : betType === "CENTENA" ? 3 : 2);
   return (
     <AppShell
       title="PDV — emissão de bilhetes"
@@ -258,7 +262,80 @@ function PdvPage() {
             ) : null}
           </div>
 
-          {lottery?.engine === "NUMERIC_SELECT" ? (
+          {/* FORMULÁRIO TRADICIONAL DO JOGO DO BICHO */}
+          {lottery && (lottery.engine === "TRADITIONAL" || isTraditionalBicho) ? (
+            <div className="panel space-y-4 p-5">
+              <h2 className="text-sm font-semibold">{lottery.name}</h2>
+              <div className="flex flex-wrap gap-2">
+                {["MILHAR", "CENTENA", "DEZENA", "GRUPO"].map((t) => (
+                  <Button
+                    key={t}
+                    type="button"
+                    size="sm"
+                    variant={betType === t ? "default" : "outline"}
+                    onClick={() => {
+                      setBetType(t as TraditionalType);
+                      setNumberText("");
+                    }}
+                  >
+                    {t}
+                  </Button>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {betType === "GRUPO" ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="grp">
+                      Grupo (1–25)
+                    </Label>
+                    <Select value={group} onValueChange={setGroup}>
+                      <SelectTrigger id="grp">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 25 }, (_, i) => String(i + 1)).map((g) => (
+                          <SelectItem key={g} value={g}>
+                            Grupo {g.padStart(2, "0")}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="num">
+                      Número ({maxDigits} dígitos)
+                    </Label>
+                    <Input
+                      id="num"
+                      inputMode="numeric"
+                      className="font-mono text-lg tracking-[0.4em]"
+                      maxLength={maxDigits}
+                      value={numberText}
+                      onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
+                    />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="pos">
+                    Prêmio / posição (1–6)
+                  </Label>
+                  <Select value={position} onValueChange={setPosition}>
+                    <SelectTrigger id="pos">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1º Prêmio</SelectItem>
+                      <SelectItem value="6">1º ao 5º (Cercado)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* VOLANTE NUMÉRICO ORIGINAL SE FOR MEGA/QUINA */}
+          {lottery && lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho ? (
             <div className="panel p-5">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                 <h2 className="truncate text-sm font-semibold">
@@ -270,7 +347,7 @@ function PdvPage() {
               </div>
               <div className="mt-4 grid grid-cols-6 gap-1.5 sm:grid-cols-10">
                 {Array.from(
-                  { length: (cfg.max ?? 60) - (cfg.min ?? 1) + 1 },
+                  { length: (cfg.max ?? 50) - (cfg.min ?? 1) + 1 },
                   (_, i) => (cfg.min ?? 1) + i,
                 ).map((n) => {
                   const on = numbers.includes(n);
@@ -283,7 +360,7 @@ function PdvPage() {
                         setNumbers((prev) =>
                           prev.includes(n)
                             ? prev.filter((x) => x !== n)
-                            : prev.length >= (cfg.select ?? 6)
+                            : prev.length >= (cfg.select ?? 5)
                               ? prev
                               : [...prev, n],
                         )
@@ -299,68 +376,6 @@ function PdvPage() {
                     </button>
                   );
                 })}
-              </div>
-            </div>
-          ) : null}
-
-          {lottery?.engine === "TRADITIONAL" ? (
-            <div className="panel space-y-4 p-5">
-              <h2 className="text-sm font-semibold">{lottery.name}</h2>
-              <div className="flex flex-wrap gap-2">
-                {(Object.keys(cfg.types ?? {}) as TraditionalType[]).map((t) => (
-                  <Button
-                    key={t}
-                    type="button"
-                    size="sm"
-                    variant={betType === t ? "default" : "outline"}
-                    onClick={() => {
-                      setBetType(t);
-                      setNumberText("");
-                    }}
-                  >
-                    {t}
-                  </Button>
-                ))}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {betType === "GRUPO" ? (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="grp">
-                      Grupo ({cfg.types?.["GRUPO"]?.min}–{cfg.types?.["GRUPO"]?.max})
-                    </Label>
-                    <Input
-                      id="grp"
-                      inputMode="numeric"
-                      value={group}
-                      onChange={(e) => setGroup(e.target.value.replace(/\D/g, ""))}
-                    />
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="num">
-                      Número ({cfg.types?.[betType]?.digits} dígitos)
-                    </Label>
-                    <Input
-                      id="num"
-                      inputMode="numeric"
-                      className="font-mono text-lg tracking-[0.4em]"
-                      maxLength={cfg.types?.[betType]?.digits ?? 4}
-                      value={numberText}
-                      onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
-                    />
-                  </div>
-                )}
-                <div className="space-y-1.5">
-                  <Label htmlFor="pos">
-                    Prêmio / posição ({cfg.positions?.min}–{cfg.positions?.max})
-                  </Label>
-                  <Input
-                    id="pos"
-                    inputMode="numeric"
-                    value={position}
-                    onChange={(e) => setPosition(e.target.value.replace(/\D/g, ""))}
-                  />
-                </div>
               </div>
             </div>
           ) : null}
@@ -408,6 +423,7 @@ function PdvPage() {
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value.replace(",", "."))}
+                disabled={closed}
               />
               {lottery ? (
                 <p className="text-[11px] text-muted-foreground">
@@ -422,19 +438,23 @@ function PdvPage() {
             </div>
 
             <Button
-              className="w-full gap-2"
+              className="w-full gap-2 font-medium"
               size="lg"
-              disabled={emit.isPending || !draw || !terminal}
+              disabled={
+                closed ||
+                emit.isPending ||
+                (!isTraditionalBicho && lottery?.engine === "NUMERIC_SELECT" && numbers.length < (cfg.select ?? 5)) ||
+                (isTraditionalBicho && betType !== "GRUPO" && !numberText)
+              }
               onClick={() => emit.mutate()}
             >
-              <Check className="size-4" aria-hidden />
+              <Check className="size-4" />
               {emit.isPending ? "Enviando…" : "Confirmar e emitir"}
             </Button>
 
             <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
               <WifiOff className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Sem confirmação do servidor, nenhum bilhete é considerado válido. Não há emissão
-              offline.
+              Sem confirmação do servidor, nenhum bilhete é considerado válido. Não há emissão offline.
             </p>
             <p className="break-all font-mono text-[10px] text-muted-foreground">
               idempotência: {requestId}
@@ -454,3 +474,5 @@ function PdvPage() {
     </AppShell>
   );
 }
+
+export default PdvPage;
