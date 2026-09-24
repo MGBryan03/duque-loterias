@@ -543,10 +543,17 @@ function PdvPage() {
                 closed ||
                 emit.isPending ||
                 (!isTraditionalBicho && lottery?.engine === "NUMERIC_SELECT" && numbers.length < (cfg.select ?? 5)) ||
-                (isTraditionalBicho && betType !== "GRUPO" && !numberText)
+                (isTraditionalBicho && 
+                  betType !== "GRUPO" && 
+                  betType !== "DUQUE_GRUPO" && 
+                  betType !== "TERNO_GRUPO" && 
+                  betType !== "DUQUE_DEZENA" && 
+                  !numberText) ||
+                (betType === "DUQUE_DEZENA" && (!numberText || !numberText2))
               }
               onClick={() => emit.mutate()}
             >
+
               <Check className="size-4" />
               {emit.isPending ? "Enviando…" : "Confirmar e emitir"}
             </Button>
