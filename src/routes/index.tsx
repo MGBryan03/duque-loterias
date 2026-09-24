@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cpu, Trophy, Ticket as TicketIcon, Wallet, Coins, ShieldCheck, Users, Landmark, Smartphone, PlusCircle } from "lucide-react";
+import { Cpu, Trophy, Ticket as TicketIcon, Wallet, Coins, ShieldCheck, Users, Landmark, Smartphone, PlusCircle, Radio } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { brl, dt, friendlyError } from "@/lib/format";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Painel Central — Sorteios Core" },
-      { name: "description", content: "Consolidação financeira global da banca e provisão de hardware POS." },
+      { name: "description", content: "Consolidação financeira global da banca, provisão de hardware POS e WebSockets ao vivo." },
     ],
   }),
   component: DashboardPage,
@@ -38,16 +38,17 @@ function Stat({ label, value, hint, Icon }: { label: string; value: string; hint
 function DashboardPage() {
   const qc = useQueryClient();
 
-  // Estados locais expandidos para provisionamento de hardware universal genérico
   const [posCode, setPosCode] = useState("");
   const [posSerial, setPosSerial] = useState("");
   const [posKey, setPosKey] = useState("");
   const [posModel, setPosModel] = useState("GENERIC_POS");
   const [posSdk, setPosSdk] = useState("ESC_POS_GENERICO");
 
+  // Estado que monitora se a conexão mestre do WebSocket está ativa com a nuvem
+  const [wsConnected, setWsConnected] = useState(false);
+
   const dashboard = useQuery({
     queryKey: ["admin-dashboard-metrics"],
-    refetchInterval: 10000,
     queryFn: async () => {
       const [terminals, draws, tickets, lastDraw, closureReport] = await Promise.all([
         supabase.from("terminals").select("id,code,status,sdk_code,serial_number,model_name,activation_key,hardware_status").order("code"),
@@ -90,7 +91,40 @@ function DashboardPage() {
     },
   });
 
-  // MUTATION ADAPTADA PARA REGISTRAR MÁQUINAS GENÉRICAS E APONTAR DIRETRIZES DE ESC/POS
+  // 📡 ATIVAÇÃO DO CANAL WEBSOCKET DO SUPABASE REALTIME (Escuta conexões ao vivo das máquinas)
+  useEffect(() => {
+    const channel = supabase
+      .channel("live-pos-antenna-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "terminals" },
+        (payload) => {
+          // Quando qualquer máquina POS Android muda o status de rede, o WebSocket avisa e re-executa a query
+          qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
+          
+          if (payload.eventType === "UPDATE") {
+            const updatedTerminal = payload.new as any;
+            if (updatedTerminal.status === "ONLINE") {
+              toast.success(`Máquina ${updatedTerminal.code} acabou de se conectar via WebSocket!`);
+            } else {
+              toast.warning(`Máquina ${updatedTerminal.code} perdeu sinal ou foi desligada.`);
+            }
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          setWsConnected(true);
+        } else {
+          setWsConnected(false);
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [qc]);
+
   const provisionTerminal = useMutation({
     mutationFn: async () => {
       if (!posCode || !posSerial || !posKey) throw new Error("Preencha Código, Serial e Chave de Ativação");
@@ -108,10 +142,8 @@ function DashboardPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Terminal universal provisionado! Pronto para pareamento com o APK de rua.");
-      setPosCode("");
-      setPosSerial("");
-      setPosKey("");
+      toast.success("Terminal universal provisionado!");
+      setPosCode(""); setPosSerial(""); setPosKey("");
       qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
@@ -123,7 +155,7 @@ function DashboardPage() {
     return (
       <AppShell title="Carregando Painel..." subtitle="Sincronizando infraestrutura de redes POS...">
         <div className="flex items-center justify-center pt-24 text-sm text-muted-foreground italic">
-          Conectando com as antenas de rua e terminais de hardware universais...
+          Estabelecendo canal WebSocket com as antenas de rua...
         </div>
       </AppShell>
     );
@@ -134,6 +166,24 @@ function DashboardPage() {
       subtitle="Auditoria financeira global, acompanhamento de extrações e prestação de contas de rua ao vivo."
     >
       <div className="space-y-5">
+        {/* CABEÇALHO DO STATUS DO SERVIDOR WEBSOCKET */}
+        <div className="flex items-center justify-between gap-3 bg-muted/40 border border-border p-3 rounded-lg">
+          <div className="flex items-center gap-2">
+            <Radio className={cn("size-4 animate-pulse", wsConnected ? "text-emerald-500" : "text-rose-500")} />
+            <p className="text-xs font-semibold">
+              Servidor de Mensageria WebSocket (Realtime):
+            </p>
+          </div>
+          <span className={cn(
+            "text-[10px] font-bold px-2 py-0.5 rounded-full border",
+            wsConnected 
+              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" 
+              : "bg-rose-500/10 text-rose-500 border-rose-500/20"
+          )}>
+            {wsConnected ? "CONECTADO / ESCUTANDO TERMINAIS" : "DESCONECTADO"}
+          </span>
+        </div>
+
         {/* FILA DE INDICADORES DE BALANÇO DE CAIXA DE HOJE */}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           <Stat
