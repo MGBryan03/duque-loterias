@@ -41,7 +41,8 @@ export const Route = createFileRoute("/pdv")({
   component: PdvPage,
 });
 
-type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR";
+type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR" | "MILHAR_INVERTIDA" | "CENTENA_INVERTIDA" | "DUQUE_GRUPO" | "TERNO_GRUPO" | "DUQUE_DEZENA";
+
 function PdvPage() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -267,7 +268,7 @@ function PdvPage() {
             <div className="panel space-y-4 p-5">
               <h2 className="text-sm font-semibold">{lottery.name}</h2>
               <div className="flex flex-wrap gap-2">
-                {["MILHAR", "CENTENA", "DEZENA", "GRUPO"].map((t) => (
+                {["MILHAR", "CENTENA", "DEZENA", "GRUPO", "MILHAR_INVERTIDA", "CENTENA_INVERTIDA", "DUQUE_GRUPO", "TERNO_GRUPO", "DUQUE_DEZENA"].map((t) => (
                   <Button
                     key={t}
                     type="button"
@@ -325,8 +326,10 @@ function PdvPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="1">1º Prêmio</SelectItem>
-                      <SelectItem value="6">1º ao 5º (Cercado)</SelectItem>
+                      <SelectItem value="1">1º Prêmio (Cabeça)</SelectItem>
+                      <SelectItem value="5">1º ao 5º (Cercado)</SelectItem>
+                      <SelectItem value="7">1º ao 7º (Sinaleira / Salvação)</SelectItem>
+                      <SelectItem value="2-5">2º ao 5º Prêmio</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
