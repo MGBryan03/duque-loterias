@@ -622,26 +622,7 @@ function PdvPage() {
                     !numberText) ||
                   (betType === "DUQUE_DEZENA" && (!numberText || !numberText2))
                 }
-                  onClick={() => {
-                    // Envia todas as variáveis do formulário mastigadas para a API do Supabase processar
-                    emit.mutate({
-                      _draw_id: lottery?.id, // ID do concurso selecionado no topo
-                      _terminal_id: terminalId || "46903f0b-d9b8-4468-b8bd-33f7fafc9d64", // Fallback de teste seguro
-                      _cambista_usuario: "cambista01", // Operador ativo
-                      _amount: Number(amount || 2.50), // Valor digitado na aposta
-                      _client_request_id: requestId, // Token de idempotência anti-duplicação
-                      _bet_payload: {
-                        game: "BICHO",
-                        type: betType, // Ex: MILHAR, CENTENA, GRUPO
-                        position: position, // Posição (Cabeça ou cercado)
-                        // Agrupa os palpites digitados de forma dinâmica em formato JSONB legível
-                        numbers: betType === "DUQUE_DEZENA" ? [numberText, numberText2] : undefined,
-                        groups: ["DUQUE_GRUPO", "TERNO_GRUPO"].includes(betType) ? numbers : undefined,
-                        number: !["DUQUE_DEZENA", "DUQUE_GRUPO", "TERNO_GRUPO", "GRUPO"].includes(betType) ? numberText : undefined,
-                        group: betType === "GRUPO" ? numberText : undefined
-                      }
-                    });
-                  }}
+                onClick={() => emit.mutate()}
               >
                 <Check className="size-4" />
                 {emit.isPending ? "Enviando…" : "Confirmar e emitir"}
