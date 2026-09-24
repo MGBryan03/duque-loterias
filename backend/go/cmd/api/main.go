@@ -19,7 +19,8 @@ import (
 func iniciarAgendadorSorteios(repo *repository.Repository) {
 	ticker := time.NewTicker(15 * time.Second)
 
-	log.Println("[AUTOMACAO] Motor mestre de tempo ativo. Monitorando o ecossistema...")
+	// LINHA ATUALIZADA: Reflete a sincronia real com a grade oficial do Jogo do Bicho
+	log.Println("[AUTOMACAO] Motor mestre ativo. Sincronizado com a grade oficial do Jogo do Bicho (PTM, PT, PTV, PTN, CORUJINHA)...")
 
 	go func() {
 		ctx := context.Background()
@@ -31,7 +32,7 @@ func iniciarAgendadorSorteios(repo *repository.Repository) {
 				continue
 			}
 
-			log.Println("[AUTOMACAO] Sincronizando relogios de sorteios com o Supabase...")
+			log.Println("[AUTOMACAO] Sincronizando relogios de sorteios com a grade oficial no Supabase...")
 		}
 	}()
 }
