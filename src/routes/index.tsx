@@ -92,26 +92,54 @@ function DashboardPage() {
   });
 
   // 📡 ATIVAÇÃO DO CANAL WEBSOCKET DO SUPABASE REALTIME (Escuta conexões ao vivo das máquinas)
+  // 📡 ATIVAÇÃO EXPANDIDA DO CANAL WEBSOCKET (Escuta Antenas e Apostas em Tempo Real das Maquininhas)
   useEffect(() => {
     const channel = supabase
       .channel("live-pos-antenna-changes")
+      // 1. Escuta mudanças físicas na tabela de terminais
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "terminals" },
         (payload) => {
-          // Quando qualquer máquina POS Android muda o status de rede, o WebSocket avisa e re-executa a query
           qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
-          
           if (payload.eventType === "UPDATE") {
             const updatedTerminal = payload.new as any;
             if (updatedTerminal.status === "ONLINE") {
-              toast.success(`Máquina ${updatedTerminal.code} acabou de se conectar via WebSocket!`);
-            } else {
-              toast.warning(`Máquina ${updatedTerminal.code} perdeu sinal ou foi desligada.`);
+              toast.success(`Máquina ${updatedTerminal.code} conectada via WebSocket!`);
             }
           }
         }
       )
+      // 2. ESCUTA O EVENTO DE BROADCAST DO SIMULADOR (Recebe palpites reais via rede)
+      .on("broadcast", { event: "bet-placed" }, async (payload) => {
+        const aposta = payload.payload;
+        console.log("Aposta capturada via WebSocket:", aposta);
+
+        try {
+          // Insere a aposta recebida via rede diretamente na tabela de tickets do banco
+          const { error } = await supabase.rpc("create_ticket_v2", {
+            _draw_id: aposta.draw_id || aposta.concurso_id, 
+            _terminal_id: aposta.terminal_id,
+            _cambista_usuario: aposta.operador || "cambista01",
+            _bet_data: {
+              game: "BICHO",
+              type: aposta.modalidade?.toUpperCase(),
+              number: aposta.palpite,
+              position: "1"
+            },
+            _amount: Number(aposta.valor || 2.00),
+            _client_request_id: "WS-" + Math.floor(100000 + Math.random() * 900000)
+          });
+
+          if (error) throw error;
+
+          // Força o painel a recalcular os cards de volume bruto e faturamento na hora!
+          qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
+          toast.success(`🎰 Nova aposta de R$ ${aposta.valor} registrada via WebSocket!`);
+        } catch (err: any) {
+          console.error("Erro ao gravar aposta recebida via WS:", err);
+        }
+      })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           setWsConnected(true);
@@ -124,6 +152,7 @@ function DashboardPage() {
       supabase.removeChannel(channel);
     };
   }, [qc]);
+
 
   const provisionTerminal = useMutation({
     mutationFn: async () => {
