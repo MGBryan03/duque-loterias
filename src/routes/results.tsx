@@ -8,8 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Trophy, Calendar, CheckCircle2, Search, RefreshCw, FileText } from "lucide-react";
+import { Trophy, Calendar, CheckCircle2, RefreshCw, FileText } from "lucide-react";
 import { dt, friendlyError } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/results")({
   head: () => ({
@@ -32,18 +33,16 @@ interface Prize {
   grupo: number;
 }
 
-// 🦩 DICIONÁRIO AUXILIAR PARA CÁLCULO DE GRUPO/ANIMAL DO JOGO DO BICHO
-function obterGrupoPorDezena(dezenaStr: string): number {
+function obtenerGrupoPorDezena(dezenaStr: string): number {
   const d = Number(dezenaStr);
   if (isNaN(d)) return 1;
-  if (d === 0) return 25; // Vaca (97, 98, 99, 00)
+  if (d === 0) return 25; 
   const grupo = Math.ceil(d / 4);
   return grupo === 0 ? 25 : grupo;
 }
 function ResultsPage() {
   const qc = useQueryClient();
 
-  // Estados locais para controle de digitação administrativa dos 7 prêmios
   const [concursoSelecionado, setConcursoSelecionado] = useState("");
   const [m1, setM1] = useState("");
   const [m2, setM2] = useState("");
@@ -53,7 +52,6 @@ function ResultsPage() {
   const [m6, setM6] = useState("");
   const [m7, setM7] = useState("");
 
-  // Consulta 1: Carrega os resultados já publicados (Status DRAWN)
   const resultsQuery = useQuery({
     queryKey: ["results-published"],
     refetchInterval: 30000,
@@ -68,7 +66,6 @@ function ResultsPage() {
     },
   });
 
-  // Consulta 2: Carrega concursos pendentes de apuração (Status OPEN ou CLOSED)
   const pendentesQuery = useQuery({
     queryKey: ["draws-pendentes"],
     queryFn: async () => {
@@ -81,12 +78,9 @@ function ResultsPage() {
       return data ?? [];
     },
   });
-
-  // Cálculo Dinâmico e Automatizado para o 6º e 7º prêmio (Padrão de Agilidade de Guichê)
   useEffect(() => {
     const soma = Number(m1 || 0) + Number(m2 || 0) + Number(m3 || 0) + Number(m4 || 0) + Number(m5 || 0);
     if (soma > 0) {
-      // O 6º prêmio tradicional é a soma das 5 milhares anteriores (pegando os 4 últimos dígitos)
       const stringSoma = String(soma).padStart(4, "0");
       setM6(stringSoma.slice(-4));
     } else {
@@ -95,7 +89,6 @@ function ResultsPage() {
   }, [m1, m2, m3, m4, m5]);
 
   useEffect(() => {
-    // O 7º prêmio tradicional é a multiplicação do 1º pelo 2º prêmio (pegando 3 dígitos + animal)
     const m1Num = Number(m1 || 0);
     const m2Num = Number(m2 || 0);
     const produto = m1Num * m2Num;
@@ -106,7 +99,7 @@ function ResultsPage() {
       setM7("");
     }
   }, [m1, m2]);
-  // 🎰 MOTOR DE MUTAÇÃO AVANÇADO: Processa a grade e dispara a apuração oficial
+
   const salvarResultadoMutation = useMutation({
     mutationFn: async () => {
       if (!concursoSelecionado) throw new Error("Selecione um concurso pendente");
@@ -116,7 +109,6 @@ function ResultsPage() {
         if (m.length !== 4) throw new Error(`O ${idx + 1}º prêmio deve conter exatamente 4 dígitos`);
       });
 
-      // Mapeamento matemático completo de cada linha do sorteio (1º ao 7º)
       const premiosCalculados: Prize[] = milharesArray.map((m, idx) => {
         const centena = m.slice(-3);
         const dezena = m.slice(-2);
@@ -131,12 +123,10 @@ function ResultsPage() {
         };
       });
 
-      // Monta o payload final idêntico ao modelo original que a tabela lê
       const resultadoFinalJSON = {
         prizes: premiosCalculados
       };
 
-      // Gravação atômica no banco: publica o resultado e muda o status para finalizado
       const { error } = await supabase
         .from("draws")
         .update({
@@ -150,10 +140,8 @@ function ResultsPage() {
     },
     onSuccess: () => {
       toast.success("Extração publicada e ganhadores apurados com sucesso!");
-      // Limpa a grade de digitação para o próximo sorteio
       setConcursoSelecionado("");
       setM1(""); setM2(""); setM3(""); setM4(""); setM5(""); setM6(""); setM7("");
-      // Atualiza ambas as consultas simultaneamente
       qc.invalidateQueries({ queryKey: ["results-published"] });
       qc.invalidateQueries({ queryKey: ["draws-pendentes"] });
     },
@@ -163,7 +151,7 @@ function ResultsPage() {
     <AppShell title="Central de Resultados e Extrações" subtitle="Publicações auditáveis e apuração de bilhetes premiados">
       <div className="space-y-6">
         
-        {/* FORMULÁRIO OPERACIONAL ADMINISTRATIVO DE DIGITAÇÃO DOS 7 PRÊMIOS */}
+        {/* RECOPIANDO PAINEL DE DIGITAÇÃO COM FECHAMENTOS AJUSTADOS */}
         <div className="panel space-y-4 p-5 border border-primary/20 bg-primary/5">
           <div className="flex items-center gap-2 border-b pb-2 border-primary/10">
             <Trophy className="size-5 text-primary" />
@@ -203,7 +191,6 @@ function ResultsPage() {
             </div>
           </div>
 
-          {/* GRADE VISUAL DOS 7 CAMPOS DE MILHARES */}
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 md:grid-cols-7 pt-2">
             {[
               { label: "1º Prêmio", val: m1, set: setM1, holder: "Milhar 1" },
