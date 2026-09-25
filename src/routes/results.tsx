@@ -33,13 +33,27 @@ interface Prize {
   grupo: number;
 }
 
-function obtenerGrupoPorDezena(dezenaStr: string): number {
+// 🦩 DICIONÁRIO COMPLETO COM OS NOMES POR EXTENSO E EMOJIS DOS ANIMAIS DO BICHO
+const ANIMAIS_BICHO: Record<number, { nome: string; emoji: string }> = {
+  1: { nome: "Avestruz", emoji: "🦩" }, 2: { nome: "Águia", emoji: "🦅" }, 3: { nome: "Burro", emoji: "🦏" },
+  4: { nome: "Borboleta", emoji: "🦋" }, 5: { nome: "Cachorro", emoji: "🐶" }, 6: { nome: "Cabra", emoji: "🐐" },
+  7: { nome: "Carneiro", emoji: "🐑" }, 8: { nome: "Camelo", emoji: "🐪" }, 9: { nome: "Cobra", emoji: "🐍" },
+  10: { nome: "Coelho", emoji: "🐰" }, 11: { nome: "Cavalo", emoji: "🐴" }, 12: { nome: "Elefante", emoji: "🐘" },
+  13: { nome: "Galo", emoji: "🐓" }, 14: { nome: "Gato", emoji: "🐱" }, 15: { nome: "Jacaré", emoji: "🐊" },
+  16: { nome: "Leão", emoji: "🦁" }, 17: { nome: "Macaco", emoji: "🐒" }, 18: { nome: "Porco", emoji: "🐷" },
+  19: { nome: "Pavão", emoji: "🦚" }, 20: { nome: "Peru", emoji: "🦃" }, 21: { nome: "Touro", emoji: "🐂" },
+  22: { nome: "Tigre", emoji: "🐯" }, 23: { nome: "Urso", emoji: "🐻" }, 24: { nome: "Veado", emoji: "🦌" },
+  25: { nome: "Vaca", emoji: "🐄" }
+};
+
+function obterGrupoPorDezena(dezenaStr: string): number {
   const d = Number(dezenaStr);
   if (isNaN(d)) return 1;
   if (d === 0) return 25; 
   const grupo = Math.ceil(d / 4);
   return grupo === 0 ? 25 : grupo;
 }
+
 function ResultsPage() {
   const qc = useQueryClient();
 
@@ -151,7 +165,6 @@ function ResultsPage() {
     <AppShell title="Central de Resultados e Extrações" subtitle="Publicações auditáveis e apuração de bilhetes premiados">
       <div className="space-y-6">
         
-        {/* RECOPIANDO PAINEL DE DIGITAÇÃO COM FECHAMENTOS AJUSTADOS */}
         <div className="panel space-y-4 p-5 border border-primary/20 bg-primary/5">
           <div className="flex items-center gap-2 border-b pb-2 border-primary/10">
             <Trophy className="size-5 text-primary" />
@@ -228,7 +241,6 @@ function ResultsPage() {
             {salvarResultadoMutation.isPending ? "Processando e Calculando Prêmios..." : "Salvar e Apurar Ganhadores do Concurso"}
           </Button>
         </div>
-        {/* EXIBIÇÃO: HISTÓRICO DE RESULTADOS PUBLICADOS E AUDITÁVEIS */}
         <div className="flex items-center gap-2 pt-2">
           <Calendar className="size-4 text-muted-foreground" />
           <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Resultados Publicados</h2>
@@ -236,7 +248,18 @@ function ResultsPage() {
 
         <div className="grid gap-4 lg:grid-cols-2">
           {(resultsQuery.data ?? []).map((d) => {
-            const result = d.result as { numbers?: number[]; prizes?: Prize[] } | null;
+            // DECODIFICADOR SEGURO: Força o texto/objeto genérico a virar um JSON estruturado
+            let resultData: any = null;
+            try {
+              if (d.result) {
+                resultData = typeof d.result === "string" ? JSON.parse(d.result) : d.result;
+              }
+            } catch (e) {
+              console.error("Falha ao decodificar JSONB do resultado:", e);
+            }
+
+            const prizesList: Prize[] = resultData?.prizes || [];
+
             return (
               <div key={d.id} className="panel p-5 bg-card border rounded-xl shadow-sm space-y-4">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b pb-2 border-border/60">
@@ -251,22 +274,8 @@ function ResultsPage() {
                   </p>
                 </div>
 
-                {/* Se for resultado de volante numérico comum (Mega/Quina) */}
-                {result?.numbers ? (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {result.numbers.map((n) => (
-                      <span
-                        key={n}
-                        className="grid size-9 place-items-center rounded-full bg-primary font-bold text-sm tabular-nums text-primary-foreground shadow-sm"
-                      >
-                        {String(n).padStart(2, "0")}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-
-                {/* Se for a grade tradicional de 7 prêmios do Jogo do Bicho */}
-                {result?.prizes ? (
+                {/* TABELA DE PRÊMIOS: Renderiza se houver dados no array decodificado */}
+                {prizesList.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left">
                       <thead className="text-muted-foreground border-b border-border">
@@ -279,28 +288,37 @@ function ResultsPage() {
                         </tr>
                       </thead>
                       <tbody className="font-mono divide-y divide-border/40">
-                        {result.prizes.map((p) => (
-                          <tr key={p.position} className="hover:bg-muted/10">
-                            <td className="py-2 text-foreground font-sans font-bold">{p.position}º</td>
-                            <td className="py-2 text-primary font-bold tracking-wider">{p.milhar}</td>
-                            <td className="py-2 text-foreground/80">{p.centena}</td>
-                            <td className="py-2 text-foreground/80">{p.dezena}</td>
-                            <td className="py-2 text-muted-foreground font-sans">
-                              G-{String(p.grupo).padStart(2, "0")}
-                            </td>
-                          </tr>
-                        ))}
+                        {prizesList.map((p) => {
+                          const animalInfo = ANIMAIS_BICHO[Number(p.grupo)] || { nome: "Inexistente", emoji: "❓" };
+                          return (
+                            <tr key={p.position} className="hover:bg-muted/10">
+                              <td className="py-2 text-foreground font-sans font-bold">{p.position}º</td>
+                              <td className="py-2 text-primary font-bold tracking-wider">{p.milhar}</td>
+                              <td className="py-2 text-foreground/80">{p.centena}</td>
+                              <td className="py-2 text-foreground/80">{p.dezena}</td>
+                              <td className="py-2 text-muted-foreground font-sans flex items-center gap-1.5">
+                                <span className="text-xs">{animalInfo.emoji}</span>
+                                <span className="font-mono text-[11px]">G-{String(p.grupo).padStart(2, "0")}</span>
+                                <span className="font-medium text-foreground/70">({animalInfo.nome})</span>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
-                ) : null}
+                ) : (
+                  <p className="text-xs text-muted-foreground italic text-center py-2">
+                    Nenhum prêmio processado para este concurso antigo.
+                  </p>
+                )}
 
                 <div className="space-y-1 border-t border-border/60 pt-3">
                   <p className="break-all font-mono text-[9px] text-muted-foreground/70 flex items-center gap-1">
-                    <FileText className="size-3 shrink-0" /> bilhetes: {d.tickets_hash ?? "—"}
+                    <FileText className="size-3 shrink-0" /> bilhetes: {d.tickets_hash || "—"}
                   </p>
                   <p className="break-all font-mono text-[9px] text-muted-foreground/70 flex items-center gap-1">
-                    <FileText className="size-3 shrink-0" /> extração: {d.result_hash ?? "—"}
+                    <FileText className="size-3 shrink-0" /> extração: {d.result_hash || "—"}
                   </p>
                 </div>
               </div>
@@ -309,7 +327,7 @@ function ResultsPage() {
           
           {(resultsQuery.data ?? []).length === 0 && (
             <div className="lg:col-span-2 panel p-8 text-center text-xs text-muted-foreground italic border-dashed">
-              Nenhum resultado publicado hoje. Selecione um concurso pendente no painel acima para registrar a primeira apuração contábil.
+              Nenhum resultado publicado hoje. Selecione um concurso aberto acima para registrar o primeiro sorteio.
             </div>
           )}
         </div>
