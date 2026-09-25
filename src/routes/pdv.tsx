@@ -622,7 +622,28 @@ function PdvPage() {
                     !numberText) ||
                   (betType === "DUQUE_DEZENA" && (!numberText || !numberText2))
                 }
-                onClick={() => emit.mutate()}
+            onClick={() => {
+              if (!numberText && !numberText2) {
+                toast.error("Digite o número do seu palpite primeiro.");
+                return;
+              }
+              
+              // Mapeamento simétrico perfeito: envelopa os dados da tela para a API ler
+              emit.mutate({
+                amount: Number(amount || 2.50),
+                bet_payload: {
+                  game: "BICHO",
+                  type: betType,
+                  position: position,
+                  number: numberText,
+                  number2: numberText2 || undefined
+                },
+                cambista_usuario: "cambista01",
+                client_request_id: requestId,
+                draw_id: String(lottery?.id || ""), 
+                terminal_id: String(terminalId || "46903f0b-d9b8-4468-b8bd-33f7fafc9d64") 
+              });
+            }}
               >
                 <Check className="size-4" />
                 {emit.isPending ? "Enviando…" : "Confirmar e emitir"}
