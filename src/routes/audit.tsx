@@ -24,40 +24,28 @@ function AuditPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState("TODOS");
 
-  // Consulta mestre adaptada com fallback para ler logs sem estourar o limite de requisições de rede
+  // CONSULTA RESETADA: Ignora o cache antigo e força leitura em tempo real na nuvem
   const auditQuery = useQuery({
     queryKey: ["banca-audit-logs-heavy", filterType],
-    refetchInterval: 15000, 
+    refetchInterval: 5000, 
+    staleTime: 0, // Força a requisição a ser considerada obsoleta na hora
     queryFn: async () => {
-      // Tenta ler primeiramente da tabela banca_audit_logs; caso falte, mira em audit_logs
-      let q = supabase
+      const { data, error } = await supabase
         .from("banca_audit_logs")
-        .select("*");
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100);
 
-      const testCheck = await supabase.from("banca_audit_logs").select("id").limit(1);
-      if (testCheck.error) {
-        q = supabase.from("audit_logs").select("*");
-      }
-
-      q = q.order("created_at", { ascending: false }).limit(150);
-
-      if (filterType !== "TODOS") {
-        q = q.eq("event_type", filterType);
-      }
-
-      const { data, error } = await q;
       if (error) throw error;
       return data ?? [];
     },
   });
 
-  // FILTRO INTELIGENTE E BLINDADO: Protegido contra variáveis nulas na varredura de strings
   const logsFiltrados = (auditQuery.data ?? []).filter((log: any) => {
     const termo = searchTerm.toLowerCase();
-    
-    const details = String(log.details || log.event_type || "").toLowerCase();
-    const operator = String(log.operator_user || log.actor_id || "sistema").toLowerCase();
-    const terminal = String(log.terminal_code || log.terminal_id || "web").toLowerCase();
+    const details = String(log.details || "").toLowerCase();
+    const operator = String(log.operator_user || "sistema").toLowerCase();
+    const terminal = String(log.terminal_code || "web").toLowerCase();
     const eventType = String(log.event_type || "").toLowerCase();
 
     return (
@@ -118,7 +106,6 @@ function AuditPage() {
             const isCritical = ["TERMINAL_BLOQUEADO", "LIMIT_EXCEEDED", "BLOQUEADO"].includes(tipoEvento);
             const isSuccess = ["CONCURSO_SORTEADO", "APOSTA_EMITIDA", "ISSUED"].includes(tipoEvento);
             
-            // Tratamento unificado de dados do payload técnico JSON
             const payloadTecnico = log.new_values || log.payload || null;
 
             return (
@@ -141,11 +128,11 @@ function AuditPage() {
                     </span>
                     
                     <span className="flex items-center gap-1 text-xs text-foreground font-semibold">
-                      <User className="size-3.5 text-muted-foreground" /> {log.operator_user || log.actor_id || "sistema"}
+                      <User className="size-3.5 text-muted-foreground" /> {log.operator_user || "sistema"}
                     </span>
 
                     <span className="flex items-center gap-1 text-xs font-mono text-muted-foreground bg-muted/60 px-2 py-0.5 rounded border border-border/40">
-                      <Terminal className="size-3.5" /> {log.terminal_code || log.terminal_id || "web-admin"}
+                      <Terminal className="size-3.5" /> {log.terminal_code || "web-admin"}
                     </span>
                   </div>
 
@@ -160,11 +147,10 @@ function AuditPage() {
                       {log.details || `Registro operacional automático de evento ${tipoEvento}.`}
                     </p>
                     <p className="text-[10px] font-mono text-muted-foreground/70">
-                      Origem da Requisição: <span className="underline">{log.ip_address || log.ip || "127.0.0.1"}</span>
+                      Origem da Requisição: <span className="underline">{log.ip_address || "127.0.0.1"}</span>
                     </p>
                   </div>
 
-                  {/* VISUALIZADOR DE PAYLOAD TÉCNICO RESISTENTE A CRASHES */}
                   {payloadTecnico && Object.keys(payloadTecnico).length > 0 && (
                     <div className="bg-background/80 p-2 rounded border border-border/60 text-[10px] font-mono space-y-1">
                       <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
