@@ -3,12 +3,11 @@ export type Json =
   | number
   | boolean
   | null
+
   | { [key: string]: Json | undefined }
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
     PostgrestVersion: "14.5"
   }
@@ -226,6 +225,33 @@ export type Database = {
         }
         Relationships: []
       }
+      banca_cambistas: {
+        Row: {
+          id: string
+          usuario: string
+          nome_completo: string
+          status: string
+          senha_texto: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          usuario: string
+          nome_completo: string
+          status?: string
+          senha_texto: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          usuario?: string
+          nome_completo?: string
+          status?: string
+          senha_texto?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       terminal_heartbeats: {
         Row: {
           app_version: string | null
@@ -312,7 +338,7 @@ export type Database = {
           sdk_code?: string
           status?: Database["public"]["Enums"]["terminal_status"]
           updated_at?: string
-        }
+          }
         Relationships: [
           {
             foreignKeyName: "terminals_retailer_id_fkey"
@@ -341,6 +367,11 @@ export type Database = {
           terminal_id: string | null
           ticket_number: string
           verification_code: string
+          cambista_id: string | null
+          commission_amount: number | null
+          net_amount: number | null
+          dados_aposta: Json | null
+          prize_won: number | null
         }
         Insert: {
           amount: number
@@ -359,6 +390,11 @@ export type Database = {
           terminal_id?: string | null
           ticket_number: string
           verification_code: string
+          cambista_id?: string | null
+          commission_amount?: number | null
+          net_amount?: number | null
+          dados_aposta?: Json | null
+          prize_won?: number | null
         }
         Update: {
           amount?: number
@@ -377,6 +413,11 @@ export type Database = {
           terminal_id?: string | null
           ticket_number?: string
           verification_code?: string
+          cambista_id?: string | null
+          commission_amount?: number | null
+          net_amount?: number | null
+          dados_aposta?: Json | null
+          prize_won?: number | null
         }
         Relationships: [
           {
@@ -492,6 +533,17 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      create_ticket_v2: {
+        Args: {
+          _amount: number
+          _bet_data: Json
+          _cambista_usuario: string
+          _client_request_id: string
+          _draw_id: string
+          _terminal_id: string
+        }
+        Returns: Json
       }
       execute_draw: {
         Args: { _draw_id: string }
@@ -744,7 +796,6 @@ export type TablesInsert<
       ? I
       : never
     : never
-
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
@@ -829,19 +880,14 @@ export const Constants = {
   },
 } as const
 
-
-
-
-
-
-// === CÓDIGO DA MAQUININHA GENÉRICA (ADICIONADO MANUALMENTE) ===
+// === CÓDIGO DA MAQUININHA GENÉRICA (SUPORTE INTEGRADO DE HARDWARE) ===
 
 export interface TerminalConfig {
   id_maquina?: string;
-  modelo_nome: string;           //Ex: 'Gertec GPOS700', 'Sunmi V2'
-  serial_maquina: string;        //O número de série que vou alterar
-  sdk_identificador: string;     //O código do SDK (GERTEC10, SUNMI20, etc)
-  chave_ativacao: string;        //A chave que vou alterar
+  modelo_nome: string;           
+  serial_maquina: string;        
+  sdk_identificador: string;     
+  chave_ativacao: string;        
   status_banca: 'ATIVO'  | 'BLOQUEADO';
 }
 
@@ -849,8 +895,8 @@ export interface BilheteBichoPrint {
   bilhete_id: string;
   concurso_id: string;
   data_hora: string;
-  modalidade: string;            //Milhar, Centena, Grupo
-  palpite_numeros: string;       //Ex: '1234'
+  modalidade: string;            
+  palpite_numeros: string;       
   valor_jogado: number;
-  hash_autenticacao: string;     //SHA-256 de segurança
+  hash_autenticacao: string;     
 }

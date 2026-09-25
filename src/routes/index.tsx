@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cpu, Trophy, Ticket as TicketIcon, Wallet, Coins, ShieldCheck, Users, Landmark, Smartphone, PlusCircle, Radio } from "lucide-react";
+import { Cpu, Trophy, Ticket as TicketIcon, Wallet, Coins, ShieldCheck, Landmark, Smartphone, PlusCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { brl, dt, friendlyError } from "@/lib/format";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Painel Central — Sorteios Core" },
-      { name: "description", content: "Consolidação financeira global da banca, provisão de hardware POS e WebSockets ao vivo." },
+      { name: "description", content: "Consolidação financeira global da banca e provisão de hardware POS." },
     ],
   }),
   component: DashboardPage,
@@ -38,17 +38,15 @@ function Stat({ label, value, hint, Icon }: { label: string; value: string; hint
 function DashboardPage() {
   const qc = useQueryClient();
 
+  // Estados locais para provisionamento de hardware universal genérico
   const [posCode, setPosCode] = useState("");
   const [posSerial, setPosSerial] = useState("");
   const [posKey, setPosKey] = useState("");
   const [posModel, setPosModel] = useState("GENERIC_POS");
   const [posSdk, setPosSdk] = useState("ESC_POS_GENERICO");
-
-  // Estado que monitora se a conexão mestre do WebSocket está ativa com a nuvem
-  const [wsConnected, setWsConnected] = useState(false);
-
   const dashboard = useQuery({
     queryKey: ["admin-dashboard-metrics"],
+    refetchInterval: 10000,
     queryFn: async () => {
       const [terminals, draws, tickets, lastDraw, closureReport] = await Promise.all([
         supabase.from("terminals").select("id,code,status,sdk_code,serial_number,model_name,activation_key,hardware_status").order("code"),
@@ -63,13 +61,13 @@ function DashboardPage() {
           .maybeSingle(),
         supabase.from("view_cambistas_fechamento_diario").select("*")
       ]);
-
+      
       const t = terminals.data ?? [];
       const d = draws.data ?? [];
       const k = tickets.data ?? [];
       const report = closureReport.data ?? [];
-
-      const hoje = new Date().toISOString().split('T');
+      
+      const hoje = new Date().toISOString().split('T')[0];
       const ticketsHoje = k.filter(x => x.created_at?.startsWith(hoje));
 
       return {
@@ -79,104 +77,19 @@ function DashboardPage() {
         drawsOpen: d.filter((x) => x.status === "OPEN").length,
         drawsClosed: d.filter((x) => ["CLOSED", "CLOSING", "DRAWN"].includes(x.status)).length,
         ticketCount: ticketsHoje.length,
-
+        
         volume: ticketsHoje.reduce((s, x) => s + Number(x.amount || 0), 0),
         commissions: ticketsHoje.reduce((s, x) => s + Number(x.commission_amount || 0), 0),
         prizesPaid: k.reduce((s, x) => s + Number(x.prize_won || 0), 0),
         netVolume: ticketsHoje.reduce((s, x) => s + Number(x.net_amount || 0), 0),
-
+        
         lastDraw: lastDraw.data,
         cambistasReport: report
       };
     },
   });
 
-  // 📡 ATIVAÇÃO DO CANAL WEBSOCKET UNIVERSAL (Sintonizado com Maquininhas e Simuladores)
-  useEffect(() => {
-    const channel = supabase
-      .channel("live-pos-antenna-changes", {
-        config: {
-          broadcast: { 
-            ack: false, 
-            self: true  
-          }
-        }
-      })
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "terminals" },
-        (payload) => {
-          qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
-          if (payload.eventType === "UPDATE") {
-            const updatedTerminal = payload.new as any;
-            if (updatedTerminal.status === "ONLINE") {
-              toast.success(`Máquina ${updatedTerminal.code} conectada com sucesso!`);
-            }
-          }
-        }
-      )
-      // INTERCEPTADOR DE BROADCAST PADRONIZADO COM A NOVA ROTA MESTRE
-      .on("broadcast", { event: "bet-placed" }, async (payload) => {
-        const aposta = payload.payload || payload;
-        if (!aposta) return;
-
-        try {
-          // CHAMADA RIGOROSAMENTE PADRONIZADA COM A FUNÇÃO OFICIAL DO BANCO
-          const { error } = await supabase.rpc("create_ticket_v2", {
-            amount: Number(aposta.valor || aposta.amount || 2.00),
-            bet_payload: {
-              game: "BICHO",
-              type: String(aposta.modalidade || aposta.type || "milhar").toUpperCase(),
-              number: String(aposta.palpite || aposta.number || "1234"),
-              position: "1"
-            },
-            cambista_usuario: aposta.operador || "cambista01",
-            client_request_id: "WS-" + Math.floor(100000 + Math.random() * 900000),
-            draw_id: aposta.concurso_id || aposta.draw_id,
-            terminal_id: aposta.terminal_id
-          });
-
-          if (error) throw error;
-
-          qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
-          toast.success(`🎰 Nova aposta processada via WebSocket!`);
-        } catch (err: any) {
-          console.error("Erro no processamento do broadcast de rota:", err);
-        }
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          setWsConnected(true);
-        } else {
-          setWsConnected(false);
-        }
-      });
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [qc]);
-
-
-
-
-  // 🗑️ MUTATION PARA EXCLUIR DEFINITIVAMENTE UMA MÁQUINA POS DO SERVIDOR
-  const deleteTerminal = useMutation({
-    mutationFn: async (tId: string) => {
-      const { error } = await supabase
-        .from("terminals")
-        .delete()
-        .eq("id", tId);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success("Máquina POS removida permanentemente do servidor mestre!");
-      qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
-    },
-    onError: (e: Error) => toast.error(friendlyError(e.message)),
-  });
-
-  // MUTATION PARA REGISTRAR MÁQUINAS GENÉRICAS E APONTAR DIRETRIZES DE ESC/POS
+  // MUTATION ALINHADA E COMPATÍVEL COM AS NOVAS DIRETRIZES DO BANCO
   const provisionTerminal = useMutation({
     mutationFn: async () => {
       if (!posCode || !posSerial || !posKey) throw new Error("Preencha Código, Serial e Chave de Ativação");
@@ -209,7 +122,7 @@ function DashboardPage() {
     return (
       <AppShell title="Carregando Painel..." subtitle="Sincronizando infraestrutura de redes POS...">
         <div className="flex items-center justify-center pt-24 text-sm text-muted-foreground italic">
-          Estabelecendo canal WebSocket com as antenas de rua e terminais de hardware...
+          Conectando com as antenas de rua e terminais de hardware universais...
         </div>
       </AppShell>
     );
@@ -220,24 +133,6 @@ function DashboardPage() {
       subtitle="Auditoria financeira global, acompanhamento de extrações e prestação de contas de rua ao vivo."
     >
       <div className="space-y-5">
-        {/* CABEÇALHO DO STATUS DO SERVIDOR WEBSOCKET */}
-        <div className="flex items-center justify-between gap-3 bg-muted/40 border border-border p-3 rounded-lg">
-          <div className="flex items-center gap-2">
-            <Radio className={cn("size-4 animate-pulse", wsConnected ? "text-emerald-500" : "text-rose-500")} />
-            <p className="text-xs font-semibold">
-              Servidor de Mensageria WebSocket (Realtime):
-            </p>
-          </div>
-          <span className={cn(
-            "text-[10px] font-bold px-2 py-0.5 rounded-full border",
-            wsConnected
-              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-              : "bg-rose-500/10 text-rose-500 border-rose-500/20"
-          )}>
-            {wsConnected ? "CONECTADO / ESCUTANDO TERMINAIS" : "DESCONECTADO"}
-          </span>
-        </div>
-
         {/* FILA DE INDICADORES DE BALANÇO DE CAIXA DE HOJE */}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           <Stat
@@ -298,10 +193,10 @@ function DashboardPage() {
                     <tr>
                       <th className="py-2">Operador (Login)</th>
                       <th className="py-2 text-center">Máquina POS</th>
-                      <th className="py-2 text-right">Vendas Brutas (R$)</th>
-                      <th className="py-2 text-right">Comissões (R$)</th>
-                      <th className="py-2 text-right">Prêmios Pagos (R$)</th>
-                      <th className="py-2 text-right font-bold text-emerald-500">Saldo Líquido (R$)</th>
+                      <th className="py-2 text-right">Vendas Brutas (R\$)</th>
+                      <th className="py-2 text-right">Comissões (R\$)</th>
+                      <th className="py-2 text-right">Prêmios Pagos (R\$)</th>
+                      <th className="py-2 text-right font-bold text-emerald-500">Saldo Líquido (R\$)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60 font-mono">
@@ -329,7 +224,6 @@ function DashboardPage() {
                 </table>
               </div>
             </div>
-
             {/* SEÇÃO: SERVIDOR DE ATIVAÇÃO REMOTA DE MAQUININHAS DE RUA */}
             <div className="panel space-y-5 p-5 border border-indigo-500/20 bg-indigo-500/5">
               <div className="flex items-center justify-between border-b pb-2 border-indigo-500/10">
@@ -346,8 +240,8 @@ function DashboardPage() {
                 <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-5 items-end">
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Cód. Identificador</Label>
-                    <Input
-                      placeholder="Ex: POS-01"
+                    <Input 
+                      placeholder="Ex: POS-01" 
                       className="h-8 text-xs font-mono uppercase"
                       value={posCode}
                       onChange={(e) => setPosCode(e.target.value)}
@@ -355,8 +249,8 @@ function DashboardPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Nº de Série da Máquina (Serial)</Label>
-                    <Input
-                      placeholder="Ex: SN-827391823"
+                    <Input 
+                      placeholder="Ex: SN-827391823" 
                       className="h-8 text-xs font-mono"
                       value={posSerial}
                       onChange={(e) => setPosSerial(e.target.value)}
@@ -364,8 +258,8 @@ function DashboardPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Chave de Ativação API</Label>
-                    <Input
-                      placeholder="Ex: CHAVE-TOKEN-99"
+                    <Input 
+                      placeholder="Ex: CHAVE-TOKEN-99" 
                       className="h-8 text-xs font-mono"
                       value={posKey}
                       onChange={(e) => setPosKey(e.target.value)}
@@ -395,8 +289,8 @@ function DashboardPage() {
                     </Select>
                   </div>
                 </div>
-                <Button
-                  size="sm"
+                <Button 
+                  size="sm" 
                   className="w-full h-8 text-xs font-bold gap-1.5 mt-2 bg-indigo-600 hover:bg-indigo-700 text-white"
                   disabled={provisionTerminal.isPending || !posCode || !posSerial || !posKey}
                   onClick={() => provisionTerminal.mutate()}
@@ -415,8 +309,7 @@ function DashboardPage() {
                       <th className="py-2">Nº Série Físico</th>
                       <th className="py-2">Token Remoto</th>
                       <th className="py-2 text-center">Rede</th>
-                      <th className="py-2 text-center">Status</th>
-                      <th className="py-2 text-right">Ação</th>
+                      <th className="py-2 text-right">Status do Aparelho</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60 font-mono">
@@ -434,29 +327,14 @@ function DashboardPage() {
                             {t.status}
                           </span>
                         </td>
-                        <td className="py-3 text-center">
+                        <td className="py-3 text-right">
                           <span className={cn(
                             "px-2 py-0.5 rounded-full text-[10px] font-bold font-sans",
                             t.hardware_status === "ATIVADO" ? "bg-emerald-500/10 text-emerald-500" :
-                              t.hardware_status === "BLOQUEADO" ? "bg-rose-500/10 text-rose-500" : "bg-amber-500/10 text-amber-500"
+                            t.hardware_status === "BLOQUEADO" ? "bg-rose-500/10 text-rose-500" : "bg-amber-500/10 text-amber-500"
                           )}>
                             {t.hardware_status?.replace("_", " ")}
                           </span>
-                        </td>
-                        <td className="py-3 text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 text-xs font-medium text-rose-500 hover:bg-rose-500/10 px-2 font-sans"
-                            disabled={deleteTerminal.isPending}
-                            onClick={() => {
-                              if (confirm(`Tem certeza que deseja DELETAR permanentemente a máquina ${t.code}?`)) {
-                                deleteTerminal.mutate(t.id);
-                              }
-                            }}
-                          >
-                            Excluir
-                          </Button>
                         </td>
                       </tr>
                     ))}

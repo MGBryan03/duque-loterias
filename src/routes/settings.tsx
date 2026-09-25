@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, Printer, ShieldAlert, Percent, Coins, ShieldCheck, Users, UserPlus, ToggleLeft, ToggleRight, Calendar } from "lucide-react";
+import { KeyRound, Printer, ShieldAlert, ShieldCheck, Users, UserPlus, ToggleLeft, ToggleRight, Calendar } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { ReceiptPreview } from "@/components/ReceiptPreview";
@@ -20,11 +20,10 @@ import { brl, friendlyError } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-// ADICIONADAS AS IMPORTAÇÕES OBRIGATÓRIAS QUE ESTAVAM FALTANDO PARA A IMPRESSORA E TIPOS
 import { PrinterFactory } from "@/lib/printers/printer_factory";
 import type { ReceiptLayout } from "@/lib/printers/printer_service";
 import { enviarDadosParaMaquininha } from "../driverMaquina";
-import { TerminalConfig, BilheteBichoPrint } from "../integrations/supabase/types";
+import type { TerminalConfig, BilheteBichoPrint } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -36,21 +35,21 @@ export const Route = createFileRoute("/settings")({
   component: SettingsPage,
 });
 
+// PADRONIZAÇÃO EXATA: O layout mestre de amostragem agora utiliza a chave bet_data estruturada
 const SAMPLE = {
-  ticketNumber: "20260924-AB12CD",
+  ticketNumber: "20260919-AB12CD34EF",
   verificationCode: "9F2C71A0B3D8",
   securityHash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  drawCode: "MGE-HOJE-01",
-  lotteryName: "Jogo do Bicho Core",
-  betSummary: ["MILHAR [1º Prêmio]: 1234"],
-  amount: 2.0,
-  issuedAt: "24/09/2026 19:03:00",
-  retailerName: "Banca Oficial Sorteios",
-  terminalCode: "POS-ADMIN-01",
-  drawAt: "24/09/2026 21:00:00",
+  drawCode: "MEGA-DEMO-01",
+  lotteryName: "Mega — 6 dezenas",
+  betSummary: ["04 - 11 - 23 - 35 - 42 - 58"],
+  amount: 2.5,
+  issuedAt: "19/09/2026 20:41:03",
+  retailerName: "Rede Demo Centro (FICTÍCIO)",
+  terminalCode: "POS-01",
+  drawAt: "19/09/2026 21:00:00",
+  bet_data: { game: "MEGA", numbers: [4, 11, 23, 35, 42, 58] }
 };
-
-
 function SettingsPage() {
   const qc = useQueryClient();
   const { isAdmin } = useAuth();
@@ -243,7 +242,7 @@ function SettingsPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Status do operador atualizado!");
+      toast.success("Status do operador updated!");
       qc.invalidateQueries({ queryKey: ["banca-cambistas-list"] });
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
@@ -259,8 +258,7 @@ function SettingsPage() {
           <div>
             <p className="text-sm font-medium">Acesso restrito</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Somente ADMIN ou SUPER_ADMIN podem ativar SDKs de impressora. Peça a liberação do seu
-              papel a um administrador.
+              Somente ADMIN ou SUPER_ADMIN podem acessar as regras globais da plataforma.
             </p>
           </div>
         </div>
@@ -289,8 +287,7 @@ function SettingsPage() {
             Acessar Painel de Controle
           </Button>
           <p className="text-[11px] text-muted-foreground">
-            O PIN é uma segunda barreira de operação. A autorização real é verificada no servidor a
-            cada alteração.
+            O PIN é uma segunda barreira de operação local para proteção de caixa.
           </p>
         </div>
       ) : (
@@ -346,7 +343,6 @@ function SettingsPage() {
                 {save.isPending ? "Salvando..." : "Salvar Configuração no Servidor"}
               </Button>
             </div>
-
             {/* CARD 2: GERENCIAMENTO AVANÇADO DE COMISSÕES E LIMITES DE CRÉDITO */}
             <div className="panel space-y-4 p-5">
               <div className="flex items-center justify-between border-b pb-2">
@@ -608,7 +604,7 @@ function SettingsPage() {
             </div>
           </div>
 
-          {/* PRÉ-VISUALIZAÇÃO DA BOBINA TÉRMICA */}
+          {/* PRÉ-VISUALIZAÇÃO DA BOBINA TÉRMICA DE AMOSTRA */}
           <div className="space-y-4">
             <h3 className="text-sm font-semibold flex items-center gap-2">
               <Printer className="size-4" /> Pré-visualização da Bobina Térmica

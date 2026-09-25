@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Printer, RotateCcw, Timer, WifiOff, Lock, User, LogOut } from "lucide-react";
+import { Check, Printer, RotateCcw, Timer, WifiOff, Lock, User, LogOut, Keyboard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { StatusPill } from "@/components/StatusPill";
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/pdv")({
       { title: "PDV — emissão de bilhetes — Sorteios Core" },
       {
         name: "description",
-        content: "Ponto de venda simulando o terminal POS: escolha concurso, monte a aposta e emita o bilhete com QR Code.",
+        content: "Ponto de venda com suporte a teclado mecânico físico: escolha concurso, monte a aposta e emita o bilhete na hora.",
       },
     ],
   }),
@@ -36,7 +36,6 @@ export const Route = createFileRoute("/pdv")({
 });
 
 type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR" | "MILHAR_INVERTIDA" | "CENTENA_INVERTIDA" | "DUQUE_GRUPO" | "TERNO_GRUPO" | "DUQUE_DEZENA";
-
 const BICHO_DICIONARIO: Record<string, { nome: string; emoji: string }> = {
   "1": { nome: "Avestruz", emoji: "🦩" },
   "2": { nome: "Águia", emoji: "🦅" },
@@ -62,11 +61,14 @@ const BICHO_DICIONARIO: Record<string, { nome: string; emoji: string }> = {
   "22": { nome: "Tigre", emoji: "🐯" },
   "23": { nome: "Urso", emoji: "🐻" },
   "24": { nome: "Veado", emoji: "🦌" },
-  "25": { nome: "Vaca (Dezenas 97-00)", emoji: "🐄" }
+  "25": { nome: "Vaca", emoji: "🐄" }
 };
 
 function PdvPage() {
+  const qc = useQueryClient();
+  const inputRef1 = useRef<HTMLInputElement>(null);
   const [now, setNow] = useState(() => Date.now());
+  
   useEffect(() => {
     const i = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(i);
@@ -89,7 +91,6 @@ function PdvPage() {
   const [group2, setGroup2] = useState("2");
   const [group3, setGroup3] = useState("3");
   const [numberText2, setNumberText2] = useState("");
-
   const terminals = useQuery({
     queryKey: ["pdv-terminals"],
     queryFn: async () => {
@@ -119,6 +120,7 @@ function PdvPage() {
   useEffect(() => {
     if (!terminalId && terminals.data?.length) setTerminalId(terminals.data[0]!.id);
   }, [terminals.data, terminalId]);
+
   useEffect(() => {
     if (!drawId && draws.data?.length) setDrawId(draws.data[0]!.id);
   }, [draws.data, drawId]);
@@ -126,12 +128,15 @@ function PdvPage() {
   const terminal = terminals.data?.find((t) => t.id === terminalId);
   const draw = draws.data?.find((d) => d.id === drawId);
   const lottery = draw?.lottery_types as any;
-
   const cfg = (lottery?.config ?? {}) as any;
+
+  const closingIn = countdown(draw?.close_at, now);
+  const closed = draw ? new Date(draw.close_at).getTime() <= now : false;
 
   useEffect(() => {
     setNumbers([]);
     setNumberText("");
+    setNumberText2("");
   }, [drawId]);
 
   const isTraditionalBicho = useMemo(() => {
@@ -176,17 +181,17 @@ function PdvPage() {
     if (betData.type === "GRUPO") return [`GRUPO ${String(betData.group).padStart(2, "0")}`, `Prêmio: ${betData.position}`];
     return [`${betData.type.replace("_", " ")} ${betData.number}`, `Prêmio: ${betData.position}`];
   }, [betData]);
-
   const emit = useMutation({
     mutationFn: async () => {
       if (!draw || !terminal || !betData || !sessionCambista) throw new Error("Selecione terminal e concurso");
+      
       const { data, error } = await supabase.rpc("create_ticket_v2", {
-        _draw_id: draw.id,
-        _terminal_id: terminal.id,
-        _cambista_usuario: sessionCambista,
-        _bet_data: betData,
-        _amount: Number(amount),
-        _client_request_id: requestId,
+        amount: Number(amount),
+        bet_data: betData,
+        cambista_usuario: sessionCambista,
+        client_request_id: requestId,
+        draw_id: draw.id,
+        terminal_id: terminal.id
       });
       if (error) throw error;
       return data as any;
@@ -208,7 +213,9 @@ function PdvPage() {
         drawAt: dt(draw!.draw_at),
       });
       setReceipt({ layout, qr: `${window.location.origin}/verify?c=${ticket.verification_code}` });
-      toast.success(`Bilhete ${ticket.ticket_number} emitido`);
+      toast.success(`Bilhete ${ticket.ticket_number} emitido com sucesso!`);
+      setRequestId(clientRequestId());
+      setTimeout(() => inputRef1.current?.focus(), 50);
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
@@ -231,6 +238,7 @@ function PdvPage() {
     onSuccess: (data) => {
       setSessionCambista(data.usuario);
       toast.success(`Sessão iniciada: ${data.nome_completo}`);
+      setTimeout(() => inputRef1.current?.focus(), 100);
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
@@ -238,12 +246,52 @@ function PdvPage() {
   function reset() {
     setNumbers([]);
     setNumberText("");
+    setNumberText2("");
     setReceipt(null);
     setRequestId(clientRequestId());
+    setTimeout(() => inputRef1.current?.focus(), 50);
   }
 
-  const closingIn = countdown(draw?.close_at, now);
-  const closed = draw ? new Date(draw.close_at).getTime() <= now : false;
+  useEffect(() => {
+    if (!sessionCambista) return;
+    
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (document.activeElement?.id === "amt" && e.key !== "Enter") return;
+      if (document.activeElement?.tagName === "INPUT" && 
+          document.activeElement?.id !== "num" && 
+          document.activeElement?.id !== "num1" && 
+          document.activeElement?.id !== "num2" && 
+          e.key !== "Enter" && e.key !== "Escape") return;
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const disabledButton = closed || emit.isPending || 
+          (isTraditionalBicho && betType !== "GRUPO" && betType !== "DUQUE_GRUPO" && betType !== "TERNO_GRUPO" && betType !== "DUQUE_DEZENA" && !numberText) || 
+          (betType === "DUQUE_DEZENA" && (!numberText || !numberText2));
+        if (!disabledButton) {
+          emit.mutate();
+        }
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        reset();
+        toast.info("Operação limpa");
+      }
+      
+      if (e.key === "F1") { e.preventDefault(); setBetType("MILHAR"); toast.info("Modalidade: MILHAR"); }
+      if (e.key === "F2") { e.preventDefault(); setBetType("CENTENA"); toast.info("Modalidade: CENTENA"); }
+      if (e.key === "F3") { e.preventDefault(); setBetType("DEZENA"); toast.info("Modalidade: DEZENA"); }
+      if (e.key === "F4") { e.preventDefault(); setBetType("GRUPO"); toast.info("Modalidade: GRUPO"); }
+      if (e.key === "F5") { e.preventDefault(); setBetType("MILHAR_INVERTIDA"); toast.info("Modalidade: MILHAR INVERTIDA"); }
+      if (e.key === "F6") { e.preventDefault(); setBetType("CENTENA_INVERTIDA"); toast.info("Modalidade: CENTENA INVERTIDA"); }
+      if (e.key === "F7") { e.preventDefault(); setBetType("DUQUE_GRUPO"); toast.info("Modalidade: DUQUE GRUPO"); }
+      if (e.key === "F8") { e.preventDefault(); setBetType("TERNO_GRUPO"); toast.info("Modalidade: TERNO GRUPO"); }
+      if (e.key === "F9") { e.preventDefault(); setBetType("DUQUE_DEZENA"); toast.info("Modalidade: DUQUE DEZENA"); }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [sessionCambista, emit, draw, terminal, betData, amount, requestId, numberText, numberText2, betType, closed, isTraditionalBicho]);
 
   const currentTypeCfg = cfg.types?.[betType] ?? {};
   const maxDigits = currentTypeCfg.digits ?? (betType === "MILHAR" ? 4 : betType === "CENTENA" ? 3 : 2);
@@ -274,7 +322,7 @@ function PdvPage() {
         ) : null
       }
     >
-      {/* TELA DE BLOQUEIO INICIAL (MODAL POPUP PROFISSIONAL) */}
+      {/* TELA DE BLOQUEIO INICIAL DO CAMBISTA (FASE 6) */}
       {!sessionCambista ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
           <div className="panel max-w-sm w-full space-y-4 p-6 bg-card border rounded-xl shadow-xl">
@@ -335,7 +383,7 @@ function PdvPage() {
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          {/* ESQUERDA — montagem da aposta */}
+          {/* ESQUERDA — MONTAGEM DA APOSTA */}
           <div className="space-y-4">
             <div className="panel space-y-4 p-5">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -381,24 +429,34 @@ function PdvPage() {
             {/* MENUS OPERACIONAIS TRADICIONAIS DO JOGO DO BICHO */}
             {lottery && (lottery.engine === "TRADITIONAL" || isTraditionalBicho) ? (
               <div className="panel space-y-4 p-5">
-                <h2 className="text-sm font-semibold">{lottery.name}</h2>
+                <div className="flex items-center justify-between border-b pb-1.5">
+                  <h2 className="text-sm font-semibold flex items-center gap-1.5">
+                    <Keyboard className="size-4 text-primary" /> {lottery.name}
+                  </h2>
+                  <span className="text-[10px] bg-muted px-2 py-0.5 rounded text-muted-foreground font-mono">
+                    [F1-F9] Troca Tipo · [ESC] Limpa · [ENTER] Emite
+                  </span>
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  {["MILHAR", "CENTENA", "DEZENA", "GRUPO", "MILHAR_INVERTIDA", "CENTENA_INVERTIDA", "DUQUE_GRUPO", "TERNO_GRUPO", "DUQUE_DEZENA"].map((t) => (
+                  {["MILHAR", "CENTENA", "DEZENA", "GRUPO", "MILHAR_INVERTIDA", "CENTENA_INVERTIDA", "DUQUE_GRUPO", "TERNO_GRUPO", "DUQUE_DEZENA"].map((t, idx) => (
                     <Button
                       key={t}
                       type="button"
                       size="sm"
                       variant={betType === t ? "default" : "outline"}
+                      className="text-xs h-8"
                       onClick={() => {
                         setBetType(t as TraditionalType);
                         setNumberText("");
+                        setNumberText2("");
+                        setTimeout(() => inputRef1.current?.focus(), 50);
                       }}
                     >
-                      {t}
+                      {t} <span className="text-[9px] text-muted-foreground ml-1">F{idx + 1}</span>
                     </Button>
                   ))}
                 </div>
-                
+
                 <div className="flex flex-col gap-4 border-t pt-4">
                   <div className="w-full">
                     {betType === "GRUPO" || betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO" ? (
@@ -455,11 +513,13 @@ function PdvPage() {
                           <Label htmlFor="num1">1ª Dezena</Label>
                           <Input
                             id="num1"
+                            ref={inputRef1}
                             inputMode="numeric"
-                            className="font-mono text-center text-lg"
+                            className="font-mono text-center text-lg h-10 font-bold"
                             maxLength={2}
                             value={numberText}
                             onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
+                            autoFocus
                           />
                         </div>
                         <div className="space-y-1.5 flex-1">
@@ -467,7 +527,7 @@ function PdvPage() {
                           <Input
                             id="num2"
                             inputMode="numeric"
-                            className="font-mono text-center text-lg"
+                            className="font-mono text-center text-lg h-10 font-bold"
                             maxLength={2}
                             value={numberText2}
                             onChange={(e) => setNumberText2(e.target.value.replace(/\D/g, ""))}
@@ -479,11 +539,13 @@ function PdvPage() {
                         <Label htmlFor="num">Número ({maxDigits} dígitos)</Label>
                         <Input
                           id="num"
+                          ref={inputRef1}
                           inputMode="numeric"
-                          className="font-mono text-lg tracking-[0.4em]"
+                          className="font-mono text-lg tracking-[0.4em] h-10 font-bold text-center"
                           maxLength={maxDigits}
                           value={numberText}
                           onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
+                          autoFocus
                         />
                       </div>
                     )}
@@ -504,7 +566,7 @@ function PdvPage() {
                 </div>
               </div>
             ) : null}
-            {/* VOLANTE NUMÉRICO ORIGINAL SE FOR MEGA/QUINA */}
+
             {lottery && lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho ? (
               <div className="panel p-5">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -550,7 +612,6 @@ function PdvPage() {
               </div>
             ) : null}
           </div>
-
           {/* DIREITA — resumo e emissão */}
           <div className="space-y-4">
             <div className="panel space-y-3 p-5">
@@ -578,9 +639,9 @@ function PdvPage() {
                 </div>
               ) : null}
 
-              <div className="space-y-1 text-sm">
+              <div className="space-y-1 text-sm border-b pb-2">
                 {betSummary.map((b, i) => (
-                  <p key={i} className="font-mono text-primary">
+                  <p key={i} className="font-mono text-primary font-bold">
                     {b || "—"}
                   </p>
                 ))}
@@ -594,6 +655,7 @@ function PdvPage() {
                   value={amount}
                   onChange={(e) => setAmount(e.target.value.replace(",", "."))}
                   disabled={closed}
+                  className="font-mono font-bold text-center text-lg h-9"
                 />
                 {lottery ? (
                   <p className="text-[11px] text-muted-foreground">
@@ -604,11 +666,11 @@ function PdvPage() {
 
               <div className="rounded-md border border-border p-3">
                 <p className="text-xs text-muted-foreground">Total</p>
-                <p className="stat-value text-xl font-semibold">{brl(Number(amount) || 0)}</p>
+                <p className="stat-value text-xl font-bold text-emerald-600">{brl(Number(amount) || 0)}</p>
               </div>
 
               <Button
-                className="w-full gap-2 font-medium"
+                className="w-full gap-2 font-bold uppercase tracking-wider text-xs h-11 bg-emerald-600 hover:bg-emerald-700 text-white"
                 size="lg"
                 disabled={
                   closed ||
@@ -622,31 +684,10 @@ function PdvPage() {
                     !numberText) ||
                   (betType === "DUQUE_DEZENA" && (!numberText || !numberText2))
                 }
-            onClick={() => {
-              if (!numberText && !numberText2) {
-                toast.error("Digite o número do seu palpite primeiro.");
-                return;
-              }
-              
-              // Mapeamento simétrico perfeito: envelopa os dados da tela para a API ler
-              emit.mutate({
-                amount: Number(amount || 2.50),
-                bet_payload: {
-                  game: "BICHO",
-                  type: betType,
-                  position: position,
-                  number: numberText,
-                  number2: numberText2 || undefined
-                },
-                cambista_usuario: "cambista01",
-                client_request_id: requestId,
-                draw_id: String(lottery?.id || ""), 
-                terminal_id: String(terminalId || "46903f0b-d9b8-4468-b8bd-33f7fafc9d64") 
-              });
-            }}
+                onClick={() => emit.mutate()}
               >
                 <Check className="size-4" />
-                {emit.isPending ? "Enviando…" : "Confirmar e emitir"}
+                {emit.isPending ? "Processando..." : "[Enter] Confirmar e emitir"}
               </Button>
 
               <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
@@ -659,8 +700,8 @@ function PdvPage() {
             </div>
 
             {receipt ? (
-              <div className="panel space-y-3 p-5">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <div className="panel space-y-3 p-5 bg-white border border-gray-200 shadow-md">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-black">
                   <Printer className="size-4 text-primary" aria-hidden /> Bilhete emitido
                 </h2>
                 <ReceiptPreview layout={receipt.layout} qrPayload={receipt.qr} />

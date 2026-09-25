@@ -13,24 +13,47 @@ export const Route = createFileRoute("/tickets")({
       { title: "Bilhetes emitidos — Sorteios Core" },
       {
         name: "description",
-        content: "Consulte bilhetes emitidos, valores, terminais de origem e hash de integridade.",
-      },
-      { property: "og:title", content: "Bilhetes emitidos — Sorteios Core" },
-      {
-        property: "og:description",
-        content: "Histórico completo de bilhetes com hash SHA-256 de cada emissão.",
+        content: "Consulte bilhetes emitidos, valores, dezenas e hash de integridade.",
       },
     ],
   }),
   component: TicketsPage,
 });
 
+// 🎰 FUNÇÃO AUXILIAR CIRÚRGICA: Traduz o objeto JSONB dados_aposta em texto formatado para a tabela
+function renderizarTextoAposta(ticket: any): string {
+  const json = ticket.dados_aposta || ticket.bet_data;
+  if (!json) return "—";
+  
+  // Se for uma aposta tradicional do Jogo do Bicho
+  if (json.type) {
+    if (json.type === "DUQUE_GRUPO" || json.type === "TERNO_GRUPO") {
+      const grupos = Array.isArray(json.groups) ? json.groups.map((g: any) => String(g).padStart(2, "0")).join(" x ") : "";
+      return `${json.type.replace("_", " ")}: ${grupos} [Prêmio ${json.position || 1}]`;
+    }
+    if (json.type === "DUQUE_DEZENA") {
+      const dezenas = Array.isArray(json.numbers) ? json.numbers.map((n: any) => String(n).padStart(2, "0")).join(" x ") : "";
+      return `DUQUE DE DEZENA: ${dezenas} [Prêmio ${json.position || 1}]`;
+    }
+    if (json.type === "GRUPO") {
+      return `GRUPO: ${String(json.group || "").padStart(2, "0")} [Prêmio ${json.position || 1}]`;
+    }
+    return `${json.type}: ${json.number || ""} [Prêmio ${json.position || 1}]`;
+  }
+  
+  // Se for volante numérico comum (Mega/Quina)
+  if (Array.isArray(json.numbers)) {
+    return json.numbers.map((n: any) => String(n).padStart(2, "0")).join(" - ");
+  }
+  
+  return typeof json === "object" ? JSON.stringify(json) : String(json);
+}
 function TicketsPage() {
   const [q, setQ] = useState("");
 
   const { data } = useQuery({
     queryKey: ["tickets"],
-    refetchInterval: 10000, // Atualiza a lista a cada 10 segundos automaticamente
+    refetchInterval: 10000, 
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
@@ -42,13 +65,18 @@ function TicketsPage() {
     },
   });
 
-  const rows = (data ?? []).filter((t) =>
-    q
-      ? `${t.ticket_number} ${t.verification_code} ${t.bet_summary} ${t.numeros_apurados}`
-          .toLowerCase()
-          .includes(q.toLowerCase())
-      : true,
-  );
+  // Filtro de buscas adaptado para varrer o texto tratado do JSONB sem quebrar as strings
+  const rows = (data ?? []).filter((t: any) => {
+    if (!q) return true;
+    const apostaTexto = renderizarTextoAposta(t);
+    const termoBusca = q.toLowerCase();
+    
+    return (
+      (t.ticket_number && t.ticket_number.toLowerCase().includes(termoBusca)) ||
+      (t.verification_code && t.verification_code.toLowerCase().includes(termoBusca)) ||
+      apostaTexto.toLowerCase().includes(termoBusca)
+    );
+  });
 
   return (
     <AppShell title="Bilhetes" subtitle="Registro append-only com hash de integridade e auditoria anti-fraude">
@@ -75,35 +103,38 @@ function TicketsPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((t) => (
-              <tr key={t.id} className="border-b border-border/60 last:border-0">
-                <td className="px-4 py-3">
-                  <p className="font-mono text-primary font-bold">{t.ticket_number}</p>
-                  <p className="font-mono text-[10px] text-muted-foreground">
-                    {t.security_hash ? t.security_hash.slice(0, 24) : "—"}…
-                  </p>
-                </td>
-                <td className="px-4 py-3 font-mono text-xs">
-                  {(t.draws as { code: string } | null)?.code ?? "—"}
-                </td>
-                <td className="px-4 py-3 font-mono text-xs">
-                  {(t.terminals as { code: string } | null)?.code ?? "—"}
-                </td>
-                {/* EXIBIÇÃO TRATADA DO PALPITE DO PARTICIPANTE */}
-                <td className="px-4 py-3 font-mono text-xs text-foreground font-semibold">
-                  {t.bet_summary || "—"}
-                </td>
-                {/* COLUNA DE CONFERÊNCIA INJETADA DIRETO DO MOTOR DE SORTEIOS */}
-                <td className="px-4 py-3 font-mono text-xs text-emerald-500 font-bold">
-                  {t.numeros_apurados || "AGUARDANDO..."}
-                </td>
-                <td className="px-4 py-3 font-semibold">{brl(t.amount)}</td>
-                <td className="px-4 py-3 text-muted-foreground text-xs">{dt(t.issued_at)}</td>
-                <td className="px-4 py-3">
-                  <StatusPill status={t.status} />
-                </td>
-              </tr>
-            ))}
+            {rows.map((t: any) => {
+              const textoAposta = renderizarTextoAposta(t);
+              return (
+                <tr key={t.id} className="border-b border-border/60 last:border-0 hover:bg-muted/20">
+                  <td className="px-4 py-3">
+                    <p className="font-mono text-primary font-bold">{t.ticket_number}</p>
+                    <p className="font-mono text-[10px] text-muted-foreground">
+                      {t.security_hash ? t.security_hash.slice(0, 24) : "—"}…
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {t.draws?.code ?? "—"}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {t.terminals?.code ?? "—"}
+                  </td>
+                  {/* EXIBIÇÃO TRATADA: Extrai os palpites dinamicamente da estrutura JSONB */}
+                  <td className="px-4 py-3 font-mono text-xs text-foreground font-semibold">
+                    {textoAposta}
+                  </td>
+                  {/* MOTOR DE APURAÇÃO: Alinhado para receber o processamento do caixa */}
+                  <td className="px-4 py-3 font-mono text-xs text-emerald-500 font-bold">
+                    {t.prize_won && t.prize_won > 0 ? `PREMIADO (R$ ${t.prize_won})` : t.status === "PENDENTE" ? "AGUARDANDO..." : "NÃO PREMIADO"}
+                  </td>
+                  <td className="px-4 py-3 font-semibold">{brl(t.amount)}</td>
+                  <td className="px-4 py-3 text-muted-foreground text-xs">{dt(t.issued_at)}</td>
+                  <td className="px-4 py-3">
+                    <StatusPill status={t.status} />
+                  </td>
+                </tr>
+              );
+            })}
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
@@ -117,3 +148,5 @@ function TicketsPage() {
     </AppShell>
   );
 }
+
+export default TicketsPage;
