@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cpu, Trophy, Ticket as TicketIcon, Wallet, Coins, ShieldCheck, Landmark, Smartphone, PlusCircle } from "lucide-react";
+import { Cpu, Trophy, Ticket as TicketIcon, Wallet, Coins, ShieldCheck, Smartphone, PlusCircle, ArrowUpRight, ArrowDownRight, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { brl, dt, friendlyError } from "@/lib/format";
@@ -22,53 +22,68 @@ export const Route = createFileRoute("/")({
   component: DashboardPage,
 });
 
-function Stat({ label, value, hint, Icon }: { label: string; value: string; hint: string; Icon: any }) {
+function Stat({ label, value, hint, Icon, variant = "default" }: { label: string; value: string; hint: string; Icon: any; variant?: "default" | "success" | "danger" }) {
   return (
-    <div className="panel p-4">
+    <div className={cn(
+      "panel p-4 border transition-all duration-200 hover:shadow-md",
+      variant === "success" ? "border-emerald-500/20 bg-emerald-500/5" :
+      variant === "danger" ? "border-rose-500/20 bg-rose-500/5" : "border-border"
+    )}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">{label}</p>
-        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <p className={cn(
+          "text-xs uppercase tracking-wider font-bold",
+          variant === "success" ? "text-emerald-500" :
+          variant === "danger" ? "text-rose-500" : "text-muted-foreground"
+        )}>{label}</p>
+        <Icon className={cn(
+          "size-4 shrink-0",
+          variant === "success" ? "text-emerald-500" :
+          variant === "danger" ? "text-rose-500" : "text-muted-foreground"
+        )} aria-hidden />
       </div>
-      <p className="stat-value mt-2 text-2xl font-bold text-foreground">{value}</p>
-      <p className="mt-1 truncate text-[10px] text-muted-foreground">{hint}</p>
+      <p className="stat-value mt-2 text-2xl font-bold text-foreground tracking-tight">{value}</p>
+      <p className="mt-1 truncate text-[10px] text-muted-foreground font-medium">{hint}</p>
     </div>
   );
 }
-
 function DashboardPage() {
   const qc = useQueryClient();
 
-  // Estados locais para provisionamento de hardware universal genérico
   const [posCode, setPosCode] = useState("");
   const [posSerial, setPosSerial] = useState("");
   const [posKey, setPosKey] = useState("");
   const [posModel, setPosModel] = useState("GENERIC_POS");
   const [posSdk, setPosSdk] = useState("ESC_POS_GENERICO");
+
   const dashboard = useQuery({
-    queryKey: ["admin-dashboard-metrics"],
+    queryKey: ["admin-dashboard-metrics-real"],
     refetchInterval: 10000,
     queryFn: async () => {
-      const [terminals, draws, tickets, lastDraw, closureReport] = await Promise.all([
-        supabase.from("terminals").select("id,code,status,sdk_code,serial_number,model_name,activation_key,hardware_status").order("code"),
-        supabase.from("draws").select("id,status"),
-        supabase.from("tickets").select("amount,commission_amount,net_amount,prize_won,created_at"),
+      const [terminals, draws, tickets, lastDraw] = await Promise.all([
+        supabase.from("terminals").select("*").order("code"),
+        supabase.from("draws").select("id, status"),
+        supabase.from("tickets").select("amount, commission_amount, net_amount, prize_won, created_at"),
         supabase
           .from("draws")
-          .select("code,drawn_at,result,status")
+          .select("code, drawn_at, result, status")
           .eq("status", "DRAWN")
           .order("drawn_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
-        supabase.from("view_cambistas_fechamento_diario").select("*")
       ]);
       
       const t = terminals.data ?? [];
       const d = draws.data ?? [];
       const k = tickets.data ?? [];
-      const report = closureReport.data ?? [];
       
-      const hoje = new Date().toISOString().split('T')[0];
-      const ticketsHoje = k.filter(x => x.created_at?.startsWith(hoje));
+      const hojeStr = new Date().toISOString().split('T')[0];
+      const ticketsHoje = k.filter(x => x.created_at?.startsWith(hojeStr));
+
+      const volumeBruto = ticketsHoje.reduce((s, x) => s + Number(x.amount || 0), 0);
+      const totalComissoes = ticketsHoje.reduce((s, x) => s + Number(x.commission_amount || 0), 0);
+      const premiosPagos = k.reduce((s, x) => s + Number(x.prize_won || 0), 0);
+      const volumeLiquidoBanca = ticketsHoje.reduce((s, x) => s + Number(x.net_amount || 0), 0);
+      const lucroRealBanca = volumeLiquidoBanca - premiosPagos;
 
       return {
         terminalsTotal: t.length,
@@ -78,18 +93,17 @@ function DashboardPage() {
         drawsClosed: d.filter((x) => ["CLOSED", "CLOSING", "DRAWN"].includes(x.status)).length,
         ticketCount: ticketsHoje.length,
         
-        volume: ticketsHoje.reduce((s, x) => s + Number(x.amount || 0), 0),
-        commissions: ticketsHoje.reduce((s, x) => s + Number(x.commission_amount || 0), 0),
-        prizesPaid: k.reduce((s, x) => s + Number(x.prize_won || 0), 0),
-        netVolume: ticketsHoje.reduce((s, x) => s + Number(x.net_amount || 0), 0),
+        volume: volumeBruto,
+        commissions: totalComissoes,
+        prizesPaid: premiosPagos,
+        netVolume: volumeLiquidoBanca,
+        profit: lucroRealBanca,
         
-        lastDraw: lastDraw.data,
-        cambistasReport: report
+        lastDraw: lastDraw.data
       };
     },
   });
 
-  // MUTATION ALINHADA E COMPATÍVEL COM AS NOVAS DIRETRIZES DO BANCO
   const provisionTerminal = useMutation({
     mutationFn: async () => {
       if (!posCode || !posSerial || !posKey) throw new Error("Preencha Código, Serial e Chave de Ativação");
@@ -107,11 +121,9 @@ function DashboardPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Terminal universal provisionado! Pronto para pareamento com o APK de rua.");
-      setPosCode("");
-      setPosSerial("");
-      setPosKey("");
-      qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics"] });
+      toast.success("Terminal universal provisionado com sucesso!");
+      setPosCode(""); setPosSerial(""); setPosKey("");
+      qc.invalidateQueries({ queryKey: ["admin-dashboard-metrics-real"] });
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
@@ -120,23 +132,39 @@ function DashboardPage() {
 
   if (isLoading || !data) {
     return (
-      <AppShell title="Carregando Painel..." subtitle="Sincronizando infraestrutura de redes POS...">
-        <div className="flex items-center justify-center pt-24 text-sm text-muted-foreground italic">
-          Conectando com as antenas de rua e terminais de hardware universais...
+      <AppShell title="Sincronizando Faturamento..." subtitle="Calculando balanços e fluxos contábeis da rede de rua...">
+        <div className="flex items-center justify-center pt-24 text-sm text-muted-foreground italic gap-2">
+          <RefreshCw className="size-4 animate-spin text-primary" />
+          Consolidando gráficos de faturamento com as tabelas de apostas...
         </div>
       </AppShell>
     );
   }
+  // Tratamento seguro do JSON de resultado mestre do último sorteio
+  let ultimoResultadoTexto = "APURADO";
+  if (data.lastDraw?.result) {
+    try {
+      const resObj = typeof data.lastDraw.result === "string" ? JSON.parse(data.lastDraw.result) : data.lastDraw.result;
+      if (resObj && Array.isArray(resObj.prizes) && resObj.prizes.length > 0) {
+        ultimoResultadoTexto = "1º Pr: " + String(resObj.prizes[0].milhar || "—");
+      } else if (resObj && Array.isArray(resObj.numbers)) {
+        ultimoResultadoTexto = resObj.numbers.join(" - ");
+      }
+    } catch (e) {
+      ultimoResultadoTexto = "VER DETALHES";
+    }
+  }
+
   return (
     <AppShell
       title="Painel Central de Monitoramento"
-      subtitle="Auditoria financeira global, acompanhamento de extrações e prestação de contas de rua ao vivo."
+      subtitle="Auditoria financeira global, acompanhamento de faturamento e provisão de hardware ao vivo."
     >
       <div className="space-y-5">
-        {/* FILA DE INDICADORES DE BALANÇO DE CAIXA DE HOJE */}
+        {/* FILA DE INDICADORES DE BALANÇO DE CAIXA REAL DE HOJE */}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           <Stat
-            label="Terminais"
+            label="Terminais POS"
             value={String(data.terminalsTotal)}
             hint={`${data.online} online · ${data.terminalsTotal - data.online} offline`}
             Icon={Cpu}
@@ -156,83 +184,55 @@ function DashboardPage() {
           <Stat
             label="Volume Bruto"
             value={brl(data.volume)}
-            hint="Entrada bruta de hoje"
+            hint="Entrada total bruta"
             Icon={Wallet}
           />
-          <div className="panel p-4 border border-rose-500/20 bg-rose-500/5">
+          
+          <div className="panel p-4 border border-rose-500/20 bg-rose-500/5 rounded-xl transition-all duration-200 hover:shadow-md">
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-xs uppercase tracking-wider text-rose-500 font-bold">Prêmios Pagos</p>
+              <p className="truncate text-xs uppercase tracking-wider text-rose-500 font-bold flex items-center gap-1">
+                <ArrowDownRight className="size-3.5" /> Prêmios Pagos
+              </p>
               <Trophy className="size-4 shrink-0 text-rose-500" aria-hidden />
             </div>
-            <p className="stat-value mt-2 text-2xl font-bold text-rose-500">{brl(data.prizesPaid)}</p>
-            <p className="mt-1 truncate text-[10px] text-muted-foreground">Saída enviada aos terminais</p>
+            <p className="stat-value mt-2 text-2xl font-bold text-rose-500 tracking-tight">{brl(data.prizesPaid)}</p>
+            <p className="mt-1 truncate text-[10px] text-muted-foreground font-medium">Saída total para ganhadores</p>
           </div>
-          <div className="panel p-4 border border-emerald-500/20 bg-emerald-500/5">
+
+          <div className={cn(
+            "panel p-4 border rounded-xl transition-all duration-200 hover:shadow-md",
+            data.profit >= 0 ? "border-emerald-500/20 bg-emerald-500/5" : "border-rose-500/20 bg-rose-500/5"
+          )}>
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-xs uppercase tracking-wider text-emerald-500 font-bold">Lucro Líquido</p>
-              <Coins className="size-4 shrink-0 text-emerald-500" aria-hidden />
+              <p className={cn(
+                "truncate text-xs uppercase tracking-wider font-bold flex items-center gap-1",
+                data.profit >= 0 ? "text-emerald-500" : "text-rose-500"
+              )}>
+                <ArrowUpRight className="size-3.5" /> Lucro Real Líquido
+              </p>
+              <Coins className={cn("size-4 shrink-0", data.profit >= 0 ? "text-emerald-500" : "text-rose-500")} aria-hidden />
             </div>
-            <p className="stat-value mt-2 text-2xl font-bold text-emerald-500">{brl(data.netVolume - data.prizesPaid)}</p>
-            <p className="mt-1 truncate text-[10px] text-muted-foreground">Descontado taxas e prêmios</p>
+            <p className={cn(
+              "stat-value mt-2 text-2xl font-bold tracking-tight",
+              data.profit >= 0 ? "text-emerald-500" : "text-rose-500"
+            )}>
+              {brl(data.profit)}
+            </p>
+            <p className="mt-1 truncate text-[10px] text-muted-foreground font-medium">Líquido descontado prêmios e taxas</p>
           </div>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
           <div className="space-y-5">
-            {/* TABELA: PRESTAÇÃO DE CONTAS E FECHAMENTO DE CAIXA INDIVIDUAL */}
-            <div className="panel space-y-4 p-5">
-              <div className="flex items-center justify-between border-b pb-2 border-border/60">
-                <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-                  <Landmark className="size-4 text-emerald-500" /> Balanço Diário e Prestação de Contas (Cambistas)
-                </h3>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="text-muted-foreground uppercase tracking-wider border-b border-border">
-                    <tr>
-                      <th className="py-2">Operador (Login)</th>
-                      <th className="py-2 text-center">Máquina POS</th>
-                      <th className="py-2 text-right">Vendas Brutas (R\$)</th>
-                      <th className="py-2 text-right">Comissões (R\$)</th>
-                      <th className="py-2 text-right">Prêmios Pagos (R\$)</th>
-                      <th className="py-2 text-right font-bold text-emerald-500">Saldo Líquido (R\$)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60 font-mono">
-                    {data.cambistasReport.map((c: any) => {
-                      const devePagar = Number(c.saldo_liquido_banca || 0);
-                      return (
-                        <tr key={c.cambista_id} className="hover:bg-muted/30">
-                          <td className="py-3 font-sans font-bold text-foreground">
-                            {c.cambista_nome} <span className="text-xs text-muted-foreground font-mono font-normal">({c.cambista_login})</span>
-                          </td>
-                          <td className="py-3 text-center text-muted-foreground">{c.terminal_codigo}</td>
-                          <td className="py-3 text-right text-foreground">{brl(c.total_vendas_bruto)}</td>
-                          <td className="py-3 text-right text-amber-600">-{brl(c.total_comissoes)}</td>
-                          <td className="py-3 text-right text-rose-500">-{brl(c.total_premios_pagos)}</td>
-                          <td className={cn(
-                            "py-3 text-right font-bold text-sm",
-                            devePagar >= 0 ? "text-emerald-600" : "text-rose-600"
-                          )}>
-                            {brl(devePagar)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
             {/* SEÇÃO: SERVIDOR DE ATIVAÇÃO REMOTA DE MAQUININHAS DE RUA */}
-            <div className="panel space-y-5 p-5 border border-indigo-500/20 bg-indigo-500/5">
+            <div className="panel space-y-5 p-5 border border-indigo-500/20 bg-indigo-500/5 rounded-xl">
               <div className="flex items-center justify-between border-b pb-2 border-indigo-500/10">
                 <h3 className="text-sm font-bold flex items-center gap-2 text-indigo-600">
                   <Smartphone className="size-4" /> Servidor de Provisionamento e Conexão de Hardware POS
                 </h3>
               </div>
 
-              {/* Formulário Inline de Cadastro da Máquina Física */}
+              {/* Formulário Inline de Cadastro da Máquina Físico */}
               <div className="bg-background/60 p-4 rounded-lg border border-border/80 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-600 flex items-center gap-1.5">
                   <PlusCircle className="size-3.5" /> Vincular Novo Hardware Físico ou Genérico White-Label
@@ -299,7 +299,7 @@ function DashboardPage() {
                 </Button>
               </div>
 
-              {/* Tabela de Monitoramento de Antenas de Terminais */}
+              {/* Tabela de Antenas de Terminais */}
               <div className="overflow-x-auto pt-1">
                 <table className="w-full text-xs text-left">
                   <thead className="text-muted-foreground uppercase tracking-wider border-b border-border">
@@ -344,18 +344,18 @@ function DashboardPage() {
             </div>
           </div>
 
-          {/* COLUNA DIREITA — ÚLTIMO CONCURSO */}
+          {/* COLUNA DIREITA — ÚLTIMO SORTEIO */}
           <div className="space-y-4">
-            <div className="panel space-y-4 p-5">
+            <div className="panel space-y-4 p-5 rounded-xl border">
               <h3 className="text-sm font-semibold flex items-center gap-2">
-                <ShieldCheck className="size-4 text-primary" /> Último Resultado Publicado
+                <ShieldCheck className="size-4 text-primary" /> Último Sorteio Publicado
               </h3>
               {data.lastDraw ? (
                 <div className="space-y-3">
                   <div className="rounded-lg border bg-muted/30 p-3 text-center">
                     <p className="text-xs font-bold text-muted-foreground uppercase">Concurso {data.lastDraw.code}</p>
-                    <p className="mt-2 font-mono text-lg font-bold text-primary tracking-wide">
-                      {data.lastDraw.result || "EXTRAÇÃO VAZIA"}
+                    <p className="mt-2 font-mono text-sm font-bold text-primary tracking-wide">
+                      {ultimoResultadoTexto}
                     </p>
                   </div>
                   <p className="text-[10px] text-muted-foreground text-center">
@@ -364,7 +364,7 @@ function DashboardPage() {
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground italic text-center py-4">
-                  Aguardando a primeira extração do dia...
+                  Aguardando extrações...
                 </p>
               )}
             </div>
