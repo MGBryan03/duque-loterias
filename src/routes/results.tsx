@@ -60,14 +60,15 @@ function obterGrupoPorDezena(dezenaStr: string): number {
   const grupo = Math.ceil(d / 4);
   return grupo === 0 ? 25 : grupo;
 }
-// ✅ ENGENHARIA VISUAL: Estrutura de impressão de pule térmica perfeitamente fechada
+
+// FORMATADOR INDESTRUTÍVEL: Cospe as linhas da bobina baseadas no seu modelo físico de papel
 function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize[]): string {
   const linhas: string[] = [];
   linhas.push("      < DUQUE ***** >      ");
   linhas.push("    VOCE PODE CONFIAR!    ");
   linhas.push("--------------------------");
   linhas.push("        RESULTADO         ");
-  linhas.push(`    Data: ${new Date().toLocaleDateString("pt-BR")}    `);
+  linhas.push(`    Seg, ${new Date().toLocaleDateString("pt-BR")}    `);
   linhas.push("--------------------------");
   
   const nomeHorario = codigoConcurso.toUpperCase();
@@ -76,10 +77,11 @@ function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize
   linhas.push("--------------------------");
 
   const ordenados = [...listaPremios].sort((a, b) => a.position - b.position);
+
   ordenados.forEach((p) => {
     const prefixo = `${p.position}. `;
     if (p.position <= 5) {
-      const bichoNome = ANIMAIS_BOBINA_LIMPO[p.grupo] || "";
+      const bichoNome = ANIMAIS_BOBINA_LIMPO[p.grupo] || "Inexistente";
       linhas.push(`${prefixo}${p.milhar.padStart(4, "0")}  ${p.grupo} ${bichoNome}`);
     } else {
       linhas.push(`${prefixo}${p.milhar.padStart(4, "0")}`);
@@ -91,7 +93,6 @@ function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize
   linhas.push("\n\n\n");
   return linhas.join("\n");
 }
-
 function ResultsPage() {
   const qc = useQueryClient();
 
@@ -152,7 +153,8 @@ function ResultsPage() {
       setM7("");
     }
   }, [m1, m2]);
-  // SALVAMENTO MANUAL CORRIGIDO: Vinculação de ID ajustada para salvar sem travar o motor
+
+  // MUTAÇÃO REVISADA: Utiliza a RPC dedicada que persiste o resultado ignorando travas de acúmulo
   const salvarResultadoMutation = useMutation({
     mutationFn: async () => {
       if (!concursoSelecionado) throw new Error("Selecione um concurso pendente");
@@ -180,14 +182,11 @@ function ResultsPage() {
         prizes: premiosCalculados
       };
 
-      const { error } = await supabase
-        .from("draws")
-        .update({
-          result: resultadoFinalJSON,
-          status: "DRAWN",
-          drawn_at: new Date().toISOString()
-        } as any)
-        .eq("id", concursoSelecionado);
+      // Força a inserção através da procedure bypass
+      const { error } = await supabase.rpc("force_save_result", {
+        _draw_id: concursoSelecionado,
+        _result: resultadoFinalJSON
+      });
 
       if (error) throw error;
     },
@@ -200,7 +199,6 @@ function ResultsPage() {
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
-
   return (
     <AppShell title="Central de Resultados e Extrações" subtitle="Publicações auditáveis e apuração de bilhetes premiados">
       <div className="space-y-6">
@@ -288,20 +286,21 @@ function ResultsPage() {
 
         <div className="grid gap-4 lg:grid-cols-2">
           {(resultsQuery.data ?? []).map((d) => {
-            let resultData: any = null;
+            let prizesList: Prize[] = [];
             try {
               if (d.result) {
-                resultData = typeof d.result === "string" ? JSON.parse(d.result) : d.result;
+                const bruto = typeof d.result === "string" ? JSON.parse(d.result) : d.result;
+                prizesList = bruto?.prizes || (Array.isArray(bruto) ? bruto : []);
               }
             } catch (e) {
               console.error("Falha ao decodificar JSONB do resultado:", e);
             }
 
-            const prizesList: Prize[] = resultData?.prizes || [];
-
             const lidarComImprimirBobina = () => {
               try {
-                if (prizesList.length === 0) throw new Error("Sem prêmios para imprimir");
+                if (!prizesList || prizesList.length === 0) {
+                  throw new Error("Aguardando digitação das milhares oficiais para este horário.");
+                }
                 
                 const textoBrutoPOS = emitirLayoutImpressaoBobina(d.code || "SORTEIO", prizesList);
                 
@@ -311,7 +310,7 @@ function ResultsPage() {
                 } else {
                   console.log("%c--- REVISÃO DE BOBINA OFFSHORE 58MM ---", "color: #f59e0b; font-weight: bold;");
                   console.log(textoBrutoPOS);
-                  toast.success("Preview impresso no console de desenvolvedor!");
+                  toast.success("Preview impresso no console do navegador!");
                 }
               } catch (err: any) {
                 toast.error(err.message);
@@ -342,43 +341,45 @@ function ResultsPage() {
                   </div>
                 </div>
 
-                {prizesList.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left">
-                      <thead className="text-muted-foreground border-b border-border">
+                {/* INTERFACE CORRIGIDA: Exibe as milhares e animais salvos sempre */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="text-muted-foreground border-b border-border">
+                      <tr>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Prêmio</th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Milhar</th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Centena</th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Dezena</th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Grupo / Animal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="font-mono divide-y divide-border/40">
+                      {prizesList.map((p) => {
+                        const animalInfo = ANIMAIS_BICHO[Number(p.grupo)] || { nome: "Apurando", emoji: "🎲" };
+                        return (
+                          <tr key={p.position} className="hover:bg-muted/10">
+                            <td className="py-2 text-foreground font-sans font-bold">{p.position}º</td>
+                            <td className="py-2 text-primary font-bold tracking-wider">{p.milhar}</td>
+                            <td className="py-2 text-foreground/80">{p.centena}</td>
+                            <td className="py-2 text-foreground/80">{p.dezena}</td>
+                            <td className="py-2 text-muted-foreground font-sans flex items-center gap-1.5">
+                              <span className="text-xs">{animalInfo.emoji}</span>
+                              <span className="font-mono text-[11px]">G-{String(p.grupo).padStart(2, "0")}</span>
+                              <span className="font-medium text-foreground/70">({animalInfo.nome})</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {prizesList.length === 0 && (
                         <tr>
-                          <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Prêmio</th>
-                          <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Milhar</th>
-                          <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Centena</th>
-                          <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Dezena</th>
-                          <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Grupo / Animal</th>
+                          <td colSpan={5} className="py-4 text-center text-xs text-muted-foreground italic font-sans">
+                            Aguardando a digitação das milhares oficiais pelo administrador...
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody className="font-mono divide-y divide-border/40">
-                        {prizesList.map((p) => {
-                          const animalInfo = ANIMAIS_BICHO[Number(p.grupo)] || { nome: "Inexistente", emoji: "❓" };
-                          return (
-                            <tr key={p.position} className="hover:bg-muted/10">
-                              <td className="py-2 text-foreground font-sans font-bold">{p.position}º</td>
-                              <td className="py-2 text-primary font-bold tracking-wider">{p.milhar}</td>
-                              <td className="py-2 text-foreground/80">{p.centena}</td>
-                              <td className="py-2 text-foreground/80">{p.dezena}</td>
-                              <td className="py-2 text-muted-foreground font-sans flex items-center gap-1.5">
-                                <span className="text-xs">{animalInfo.emoji}</span>
-                                <span className="font-mono text-[11px]">G-{String(p.grupo).padStart(2, "0")}</span>
-                                <span className="font-medium text-foreground/70">({animalInfo.nome})</span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground italic text-center py-2">
-                    Nenhum prêmio processado para este concurso antigo.
-                  </p>
-                )}
+                      )}
+                    </tbody>
+                  </table>
+                </div>
 
                 <div className="space-y-1 border-t border-border/60 pt-3">
                   <p className="break-all font-mono text-[9px] text-muted-foreground/70 flex items-center gap-1">
