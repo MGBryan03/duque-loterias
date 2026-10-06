@@ -35,51 +35,26 @@ export const Route = createFileRoute("/pdv")({
   component: PdvPage,
 });
 
-// Tipagem unificada com suporte nativo a modalidade especial LAMBADA
 type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR" | "MILHAR_INVERTIDA" | "CENTENA_INVERTIDA" | "DUQUE_GRUPO" | "TERNO_GRUPO" | "DUQUE_DEZENA" | "LAMBADA";
 
 const BICHO_DICIONARIO: Record<string, { nome: string; emoji: string }> = {
-  "1": { nome: "Avestruz", emoji: "🦩" },
-  "2": { nome: "Águia", emoji: "🦅" },
-  "3": { nome: "Burro", emoji: "🦏" },
-  "4": { nome: "Borboleta", emoji: "🦋" },
-  "5": { nome: "Cachorro", emoji: "🐶" },
-  "6": { nome: "Cabra", emoji: "🐐" },
-  "7": { nome: "Carneiro", emoji: "🐑" },
-  "8": { nome: "Camelo", emoji: "🐪" },
-  "9": { nome: "Cobra", emoji: "🐍" },
-  "10": { nome: "Coelho", emoji: "🐰" },
-  "11": { nome: "Cavalo", emoji: "🐴" },
-  "12": { nome: "Elefante", emoji: "🐘" },
-  "13": { nome: "Galo", emoji: "🐓" },
-  "14": { nome: "Gato", emoji: "🐱" },
-  "15": { nome: "Jacaré", emoji: "🐊" },
-  "16": { nome: "Leão", emoji: "🦁" },
-  "17": { nome: "Macaco", emoji: "🐒" },
-  "18": { nome: "Porco", emoji: "🐷" },
-  "19": { nome: "Pavão", emoji: "🦚" },
-  "20": { nome: "Peru", emoji: "🦃" },
-  "21": { nome: "Touro", emoji: "🐂" },
-  "22": { nome: "Tigre", emoji: "🐯" },
-  "23": { nome: "Urso", emoji: "🐻" },
-  "24": { nome: "Veado", emoji: "🦌" },
+  "1": { nome: "Avestruz", emoji: "🦩" }, "2": { nome: "Águia", emoji: "🦅" }, "3": { nome: "Burro", emoji: "🦏" },
+  4: { nome: "Borboleta", emoji: "🦋" }, "5": { nome: "Cachorro", emoji: "🐶" }, "6": { nome: "Cabra", emoji: "🐐" },
+  "7": { nome: "Carneiro", emoji: "🐑" }, "8": { nome: "Camelo", emoji: "🐪" }, "9": { nome: "Cobra", emoji: "🐍" },
+  "10": { nome: "Coelho", emoji: "🐰" }, "11": { nome: "Cavalo", emoji: "🐴" }, "12": { nome: "Elefante", emoji: "🐘" },
+  "13": { nome: "Galo", emoji: "🐓" }, "14": { nome: "Gato", emoji: "🐱" }, "15": { nome: "Jacaré", emoji: "🐊" },
+  "16": { nome: "Leão", emoji: "🦁" }, "17": { nome: "Macaco", emoji: "🐒" }, "18": { nome: "Porco", emoji: "🐷" },
+  "19": { nome: "Pavão", emoji: "🦚" }, "20": { nome: "Peru", emoji: "🦃" }, "21": { nome: "Touro", emoji: "🐂" },
+  "22": { nome: "Tigre", emoji: "🐯" }, "23": { nome: "Urso", emoji: "🐻" }, "24": { nome: "Veado", emoji: "🦌" },
   "25": { nome: "Vaca", emoji: "🐄" }
 };
 
-// TABELA OFICIAL DE PREMIAÇÃO DA LAMBADA CONFORME CONTRATO DE PAPEL
 const COTACÕES_LAMBADA_LOCAL: Record<number, { rp: number; cr: number }> = {
-  10: { rp: 170, cr: 56 },
-  11: { rp: 95,  cr: 36 },
-  12: { rp: 56,  cr: 24 },
-  13: { rp: 35,  cr: 16 },
-  14: { rp: 24,  cr: 12 },
-  15: { rp: 17,  cr: 8.3 },
-  16: { rp: 12,  cr: 6 },
-  17: { rp: 8.5, cr: 4.4 },
-  18: { rp: 6.1, cr: 3.3 },
-  19: { rp: 4.5, cr: 2.5 },
-  20: { rp: 3.4, cr: 1.9 }
+  10: { rp: 170, cr: 56 }, 11: { rp: 95, cr: 36 }, 12: { rp: 56, cr: 24 }, 13: { rp: 35, cr: 16 },
+  14: { rp: 24, cr: 12 }, 15: { rp: 17, cr: 8.3 }, 16: { rp: 12, cr: 6 }, 17: { rp: 8.5, cr: 4.4 },
+  18: { rp: 6.1, cr: 3.3 }, 19: { rp: 4.5, cr: 2.5 }, 20: { rp: 3.4, cr: 1.9 }
 };
+
 function PdvPage() {
   const qc = useQueryClient();
   const inputRef1 = useRef<HTMLInputElement>(null);
@@ -89,6 +64,9 @@ function PdvPage() {
     const i = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(i);
   }, []);
+
+  // 🌍 SISTEMA NACIONAL: Estado para controlar qual Praça/Estado está selecionado
+  const [estadoSelecionado, setEstadoSelecionado] = useState("SP");
 
   const [sessionCambista, setSessionCambista] = useState<string | null>(null);
   const [loginUser, setLoginUser] = useState("");
@@ -108,18 +86,17 @@ function PdvPage() {
   const [group3, setGroup3] = useState("3");
   const [numberText2, setNumberText2] = useState("");
 
-  // NOVO: Estados de controle dinâmico da modalidade Lambada
   const [lambadaTipo, setLambadaTipo] = useState<"RP" | "CR">("RP");
-  const [lambadaGrupos, setLambadaGrupos] = useState<number>(12); // Padrão inicial 12 grupos
+  const [lambadaGrupos, setLambadaGrupos] = useState<number>(12); 
   const [cotacaoEstimada, setCotacaoEstimada] = useState<number>(56);
 
-  // NOVO: Sincroniza a cotação estimada em tela com base na tabela física
   useEffect(() => {
     const dados = COTACÕES_LAMBADA_LOCAL[lambadaGrupos];
     if (dados) {
       setCotacaoEstimada(lambadaTipo === "RP" ? dados.rp : dados.cr);
     }
   }, [lambadaTipo, lambadaGrupos]);
+
   const terminals = useQuery({
     queryKey: ["pdv-terminals"],
     queryFn: async () => {
@@ -132,19 +109,26 @@ function PdvPage() {
     },
   });
 
+  // 🎰 FILTRO REVISADO: Agora puxa apenas os concursos vinculados ao estado clicado!
   const draws = useQuery({
-    queryKey: ["pdv-draws"],
+    queryKey: ["pdv-draws", estadoSelecionado],
     refetchInterval: 20000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("draws")
         .select("*, lottery_types(*)")
         .eq("status", "OPEN")
+        .eq("lottery_types.state_uf", estadoSelecionado)
         .order("close_at");
       if (error) throw error;
-      return data;
+      return (data ?? []).filter(d => d.lottery_types !== null);
     },
   });
+
+  // Limpa o concurso anterior ao mudar de estado para não travar o formulário
+  useEffect(() => {
+    setDrawId("");
+  }, [estadoSelecionado]);
 
   useEffect(() => {
     if (!terminalId && terminals.data?.length) setTerminalId(terminals.data[0]!.id);
@@ -153,7 +137,6 @@ function PdvPage() {
   useEffect(() => {
     if (!drawId && draws.data?.length) setDrawId(draws.data[0]!.id);
   }, [draws.data, drawId]);
-
   const terminal = terminals.data?.find((t) => t.id === terminalId);
   const draw = draws.data?.find((d) => d.id === drawId);
   const lottery = draw?.lottery_types as any;
@@ -171,11 +154,10 @@ function PdvPage() {
   const isTraditionalBicho = useMemo(() => {
     return draw?.game_type === "BICHO" || lottery?.code === "BICHO";
   }, [draw, lottery]);
-  // ENGINE DE DADOS: Formata as propriedades que serão gravadas na tabela tickets
+
   const betData = useMemo(() => {
     if (!lottery) return null;
 
-    // Tratamento unificado adicionado para o payload da LAMBADA
     if (betType === "LAMBADA") {
       const modFinal = `LAMBADA_${lambadaTipo}`;
       const identificadorPalpite = `${lambadaGrupos}GRUPOS`;
@@ -207,11 +189,9 @@ function PdvPage() {
     return { game: lottery.code, type: betType, number: numberText, position: position === "2-5" ? "2-5" : Number(position) };
   }, [lottery, numbers, betType, group, group2, group3, numberText, numberText2, position, isTraditionalBicho, lambadaTipo, lambadaGrupos, cotacaoEstimada]);
 
-  // RESUMO DE CUPOM: Mapeia as linhas de texto da bobina térmica de impressão
   const betSummary = useMemo(() => {
     if (!betData) return [];
 
-    // Tratamento estético adicionado para o recibo da Lambada
     if (betType === "LAMBADA") {
       return [
         `🔥 LAMBADA - ${lambadaTipo === "RP" ? "REPETIU PERDEU" : "COM REPETIÇÃO"}`,
@@ -235,7 +215,7 @@ function PdvPage() {
     if (betData.type === "GRUPO") return [`GRUPO ${String(betData.group).padStart(2, "0")}`, `Prêmio: ${betData.position}`];
     return [`${betData.type.replace("_", " ")} ${betData.number}`, `Prêmio: ${betData.position}`];
   }, [betData, betType, lambadaTipo, lambadaGrupos, cotacaoEstimada]);
-  // MOTOR DE TRANSMISSÃO: Valida e grava o bilhete de rua na nuvem
+
   const emit = useMutation({
     mutationFn: async () => {
       if (!draw || !terminal || !betData || !sessionCambista) throw new Error("Selecione terminal e concurso");
@@ -275,7 +255,6 @@ function PdvPage() {
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
-  // OPERADOR: Valida usuário e senha cadastrados no terminal POS
   const loginCambistaMutation = useMutation({
     mutationFn: async () => {
       if (!loginUser || !loginPass) throw new Error("Preencha usuário e senha");
@@ -308,7 +287,6 @@ function PdvPage() {
     setTimeout(() => inputRef1.current?.focus(), 50);
   }
 
-  // ATALHOS MECÂNICOS: Mapeamento contínuo de eventos do teclado de rua
   useEffect(() => {
     if (!sessionCambista) return;
     
@@ -379,7 +357,6 @@ function PdvPage() {
         ) : null
       }
     >
-      {/* TELA DE BLOQUEIO INICIAL DO CAMBISTA (FASE 6) */}
       {!sessionCambista ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
           <div className="panel max-w-sm w-full space-y-4 p-6 bg-card border rounded-xl shadow-xl">
@@ -440,8 +417,38 @@ function PdvPage() {
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          {/* ESQUERDA — MONTAGEM DA APOSTA */}
           <div className="space-y-4">
+            
+            {/* 🌍 NOVO CARD ADICIONADO: ABAS DOS ESTADOS/PRAÇAS DISPONÍVEIS */}
+            <div className="panel p-4 bg-muted/40 border border-border/80 rounded-xl space-y-2">
+              <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
+                Selecionar Praça / Estado de Cobertura
+              </Label>
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { id: "SP", label: "São Paulo", icon: "🏙️" },
+                  { id: "RJ", label: "Rio Janeiro", icon: "🏖️" },
+                  { id: "GO", label: "Goiás", icon: "🌾" },
+                  { id: "FD", label: "Federal", icon: "🏛️" }
+                ].map((est) => (
+                  <Button
+                    key={est.id}
+                    type="button"
+                    size="sm"
+                    variant={estadoSelecionado === est.id ? "default" : "outline"}
+                    className={cn(
+                      "h-10 text-xs font-bold gap-1.5 transition-all uppercase tracking-wide",
+                      estadoSelecionado === est.id ? "bg-primary text-primary-foreground shadow-md scale-[1.02]" : "bg-background"
+                    )}
+                    onClick={() => setEstadoSelecionado(est.id)}
+                  >
+                    <span>{est.icon}</span>
+                    <span>{est.id}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+
             <div className="panel space-y-4 p-5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -460,7 +467,7 @@ function PdvPage() {
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Concurso</Label>
+                  <Label>Concurso ({estadoSelecionado})</Label>
                   <Select value={drawId} onValueChange={setDrawId}>
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione o concurso" />
@@ -513,7 +520,6 @@ function PdvPage() {
                     </Button>
                   ))}
                   
-                  {/* NOVO BOTÃO DA LAMBADA INSERIDO NA GRADE DO GUICHÊ */}
                   <Button
                     type="button"
                     size="sm"
@@ -533,7 +539,6 @@ function PdvPage() {
                 </div>
                 <div className="flex flex-col gap-4 border-t pt-4">
                   <div className="w-full">
-                    {/* NOVO: GRADE DINÂMICA DA LAMBADA CONFORME O PAPEL FISICO */}
                     {betType === "LAMBADA" ? (
                       <div className="grid gap-4 sm:grid-cols-2 bg-amber-500/5 border border-amber-500/10 p-4 rounded-xl animate-in fade-in duration-150">
                         <div className="space-y-2">
@@ -629,7 +634,7 @@ function PdvPage() {
                             id="num1"
                             ref={inputRef1}
                             inputMode="numeric"
-                            className="font-mono text-center text-lg h-10 font-bold"
+                            className="font-mono text-center text-lg h-10 font-bold bg-background text-foreground"
                             maxLength={2}
                             value={numberText}
                             onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
@@ -641,7 +646,7 @@ function PdvPage() {
                           <Input
                             id="num2"
                             inputMode="numeric"
-                            className="font-mono text-center text-lg h-10 font-bold"
+                            className="font-mono text-center text-lg h-10 font-bold bg-background text-foreground"
                             maxLength={2}
                             value={numberText2}
                             onChange={(e) => setNumberText2(e.target.value.replace(/\D/g, ""))}
@@ -655,7 +660,7 @@ function PdvPage() {
                           id="num"
                           ref={inputRef1}
                           inputMode="numeric"
-                          className="font-mono text-lg tracking-[0.4em] h-10 font-bold text-center"
+                          className="font-mono text-lg tracking-[0.4em] h-10 font-bold text-center bg-background text-foreground"
                           maxLength={maxDigits}
                           value={numberText}
                           onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ""))}
@@ -680,42 +685,23 @@ function PdvPage() {
                 </div>
               </div>
             ) : null}
+            
+            {/* RESOLVE ENGINES NUMÉRICAS ADICIONAIS SE EXISTIREM */}
             {lottery && lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho ? (
               <div className="panel p-5">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-                  <h2 className="truncate text-sm font-semibold">
-                    {lottery.name} — escolha {cfg.select} dezenas
-                  </h2>
-                  <span className="shrink-0 font-mono text-sm text-primary">
-                    {numbers.length}/{cfg.select}
-                  </span>
+                  <h2 className="truncate text-sm font-semibold">{lottery.name} — escolha {cfg.select} dezenas</h2>
+                  <span className="shrink-0 font-mono text-sm text-primary">{numbers.length}/{cfg.select}</span>
                 </div>
                 <div className="mt-4 grid grid-cols-6 gap-1.5 sm:grid-cols-10">
-                  {Array.from(
-                    { length: (cfg.max ?? 50) - (cfg.min ?? 1) + 1 },
-                    (_, i) => (cfg.min ?? 1) + i,
-                  ).map((n) => {
+                  {Array.from({ length: (cfg.max ?? 50) - (cfg.min ?? 1) + 1 }, (_, i) => (cfg.min ?? 1) + i).map((n) => {
                     const on = numbers.includes(n);
                     return (
                       <button
                         key={n}
                         type="button"
-                        aria-pressed={on}
-                        onClick={() =>
-                          setNumbers((prev) =>
-                            prev.includes(n)
-                              ? prev.filter((x) => x !== n)
-                              : prev.length >= (cfg.select ?? 5)
-                                ? prev
-                                : [...prev, n],
-                          )
-                        }
-                        className={cn(
-                          "aspect-square rounded-md border text-xs font-semibold tabular-nums transition-colors",
-                          on
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-secondary text-secondary-foreground hover:border-primary/50",
-                        )}
+                        onClick={() => setNumbers((prev) => prev.includes(n) ? prev.filter((x) => x !== n) : prev.length >= (cfg.select ?? 5) ? prev : [...prev, n])}
+                        className={cn("aspect-square rounded-md border text-xs font-semibold tabular-nums transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-secondary text-secondary-foreground hover:border-primary/50")}
                       >
                         {String(n).padStart(2, "0")}
                       </button>
@@ -725,11 +711,11 @@ function PdvPage() {
               </div>
             ) : null}
           </div>
-          {/* DIREITA — resumo e emissão */}
+          {/* DIREITA — RESUMO DA APOSTA, TIMER REGRESSIVO E EMISSÃO DE BILHETE */}
           <div className="space-y-4">
             <div className="panel space-y-3 p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Resumo</h2>
+                <h2 className="text-sm font-semibold">Resumo do Palpite</h2>
                 {draw ? <StatusPill status={draw.status} /> : null}
               </div>
 
@@ -761,14 +747,14 @@ function PdvPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="amt">Valor da aposta</Label>
+                <Label htmlFor="amt">Valor da aposta (R$)</Label>
                 <Input
                   id="amt"
                   inputMode="decimal"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value.replace(",", "."))}
                   disabled={closed}
-                  className="font-mono font-bold text-center text-lg h-9"
+                  className="font-mono font-bold text-center text-lg h-9 bg-background text-foreground"
                 />
                 {lottery ? (
                   <p className="text-[11px] text-muted-foreground">
@@ -778,7 +764,7 @@ function PdvPage() {
               </div>
 
               <div className="rounded-md border border-border p-3">
-                <p className="text-xs text-muted-foreground">Total</p>
+                <p className="text-xs text-muted-foreground">Total Líquido</p>
                 <p className="stat-value text-xl font-bold text-emerald-600">{brl(Number(amount) || 0)}</p>
               </div>
 
