@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Printer, RotateCcw, Timer, WifiOff, Lock, User, LogOut, Keyboard } from "lucide-react";
+import { Check, Printer, RotateCcw, Timer, WifiOff, Lock, User, LogOut, Keyboard, Flame, AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { StatusPill } from "@/components/StatusPill";
@@ -35,7 +35,9 @@ export const Route = createFileRoute("/pdv")({
   component: PdvPage,
 });
 
-type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR" | "MILHAR_INVERTIDA" | "CENTENA_INVERTIDA" | "DUQUE_GRUPO" | "TERNO_GRUPO" | "DUQUE_DEZENA";
+// Tipagem unificada com suporte nativo a modalidade especial LAMBADA
+type TraditionalType = "GRUPO" | "DEZENA" | "CENTENA" | "MILHAR" | "MILHAR_INVERTIDA" | "CENTENA_INVERTIDA" | "DUQUE_GRUPO" | "TERNO_GRUPO" | "DUQUE_DEZENA" | "LAMBADA";
+
 const BICHO_DICIONARIO: Record<string, { nome: string; emoji: string }> = {
   "1": { nome: "Avestruz", emoji: "🦩" },
   "2": { nome: "Águia", emoji: "🦅" },
@@ -64,6 +66,20 @@ const BICHO_DICIONARIO: Record<string, { nome: string; emoji: string }> = {
   "25": { nome: "Vaca", emoji: "🐄" }
 };
 
+// TABELA OFICIAL DE PREMIAÇÃO DA LAMBADA CONFORME CONTRATO DE PAPEL
+const COTACÕES_LAMBADA_LOCAL: Record<number, { rp: number; cr: number }> = {
+  10: { rp: 170, cr: 56 },
+  11: { rp: 95,  cr: 36 },
+  12: { rp: 56,  cr: 24 },
+  13: { rp: 35,  cr: 16 },
+  14: { rp: 24,  cr: 12 },
+  15: { rp: 17,  cr: 8.3 },
+  16: { rp: 12,  cr: 6 },
+  17: { rp: 8.5, cr: 4.4 },
+  18: { rp: 6.1, cr: 3.3 },
+  19: { rp: 4.5, cr: 2.5 },
+  20: { rp: 3.4, cr: 1.9 }
+};
 function PdvPage() {
   const qc = useQueryClient();
   const inputRef1 = useRef<HTMLInputElement>(null);
@@ -91,6 +107,19 @@ function PdvPage() {
   const [group2, setGroup2] = useState("2");
   const [group3, setGroup3] = useState("3");
   const [numberText2, setNumberText2] = useState("");
+
+  // NOVO: Estados de controle dinâmico da modalidade Lambada
+  const [lambadaTipo, setLambadaTipo] = useState<"RP" | "CR">("RP");
+  const [lambadaGrupos, setLambadaGrupos] = useState<number>(12); // Padrão inicial 12 grupos
+  const [cotacaoEstimada, setCotacaoEstimada] = useState<number>(56);
+
+  // NOVO: Sincroniza a cotação estimada em tela com base na tabela física
+  useEffect(() => {
+    const dados = COTACÕES_LAMBADA_LOCAL[lambadaGrupos];
+    if (dados) {
+      setCotacaoEstimada(lambadaTipo === "RP" ? dados.rp : dados.cr);
+    }
+  }, [lambadaTipo, lambadaGrupos]);
   const terminals = useQuery({
     queryKey: ["pdv-terminals"],
     queryFn: async () => {
@@ -142,9 +171,23 @@ function PdvPage() {
   const isTraditionalBicho = useMemo(() => {
     return draw?.game_type === "BICHO" || lottery?.code === "BICHO";
   }, [draw, lottery]);
-
+  // ENGINE DE DADOS: Formata as propriedades que serão gravadas na tabela tickets
   const betData = useMemo(() => {
     if (!lottery) return null;
+
+    // Tratamento unificado adicionado para o payload da LAMBADA
+    if (betType === "LAMBADA") {
+      const modFinal = `LAMBADA_${lambadaTipo}`;
+      const identificadorPalpite = `${lambadaGrupos}GRUPOS`;
+      return {
+        game: lottery.code,
+        type: modFinal,
+        number: identificadorPalpite,
+        cotacao: cotacaoEstimada,
+        grupos: lambadaGrupos
+      };
+    }
+
     if (lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho)
       return { game: lottery.code, numbers: [...numbers].sort((a, b) => a - b) };
       
@@ -162,10 +205,21 @@ function PdvPage() {
       return { game: lottery.code, type: "GRUPO", group: Number(group), position: position === "2-5" ? "2-5" : Number(position) };
 
     return { game: lottery.code, type: betType, number: numberText, position: position === "2-5" ? "2-5" : Number(position) };
-  }, [lottery, numbers, betType, group, group2, group3, numberText, numberText2, position, isTraditionalBicho]);
+  }, [lottery, numbers, betType, group, group2, group3, numberText, numberText2, position, isTraditionalBicho, lambadaTipo, lambadaGrupos, cotacaoEstimada]);
 
+  // RESUMO DE CUPOM: Mapeia as linhas de texto da bobina térmica de impressão
   const betSummary = useMemo(() => {
     if (!betData) return [];
+
+    // Tratamento estético adicionado para o recibo da Lambada
+    if (betType === "LAMBADA") {
+      return [
+        `🔥 LAMBADA - ${lambadaTipo === "RP" ? "REPETIU PERDEU" : "COM REPETIÇÃO"}`,
+        `Grade: ${lambadaGrupos} Grupos Selecionados`,
+        `Cotação: ${cotacaoEstimada}x por R$ 1,00`
+      ];
+    }
+
     if ("numbers" in betData) return [(betData.numbers as number[]).map((n) => String(n).padStart(2, "0")).join(" - ")];
     
     if (betData.type === "DUQUE_GRUPO" || betData.type === "TERNO_GRUPO") {
@@ -180,7 +234,8 @@ function PdvPage() {
 
     if (betData.type === "GRUPO") return [`GRUPO ${String(betData.group).padStart(2, "0")}`, `Prêmio: ${betData.position}`];
     return [`${betData.type.replace("_", " ")} ${betData.number}`, `Prêmio: ${betData.position}`];
-  }, [betData]);
+  }, [betData, betType, lambadaTipo, lambadaGrupos, cotacaoEstimada]);
+  // MOTOR DE TRANSMISSÃO: Valida e grava o bilhete de rua na nuvem
   const emit = useMutation({
     mutationFn: async () => {
       if (!draw || !terminal || !betData || !sessionCambista) throw new Error("Selecione terminal e concurso");
@@ -220,6 +275,7 @@ function PdvPage() {
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
 
+  // OPERADOR: Valida usuário e senha cadastrados no terminal POS
   const loginCambistaMutation = useMutation({
     mutationFn: async () => {
       if (!loginUser || !loginPass) throw new Error("Preencha usuário e senha");
@@ -252,6 +308,7 @@ function PdvPage() {
     setTimeout(() => inputRef1.current?.focus(), 50);
   }
 
+  // ATALHOS MECÂNICOS: Mapeamento contínuo de eventos do teclado de rua
   useEffect(() => {
     if (!sessionCambista) return;
     
@@ -266,7 +323,7 @@ function PdvPage() {
       if (e.key === "Enter") {
         e.preventDefault();
         const disabledButton = closed || emit.isPending || 
-          (isTraditionalBicho && betType !== "GRUPO" && betType !== "DUQUE_GRUPO" && betType !== "TERNO_GRUPO" && betType !== "DUQUE_DEZENA" && !numberText) || 
+          (isTraditionalBicho && betType !== "GRUPO" && betType !== "DUQUE_GRUPO" && betType !== "TERNO_GRUPO" && betType !== "DUQUE_DEZENA" && betType !== "LAMBADA" && !numberText) || 
           (betType === "DUQUE_DEZENA" && (!numberText || !numberText2));
         if (!disabledButton) {
           emit.mutate();
@@ -455,11 +512,68 @@ function PdvPage() {
                       {t} <span className="text-[9px] text-muted-foreground ml-1">F{idx + 1}</span>
                     </Button>
                   ))}
+                  
+                  {/* NOVO BOTÃO DA LAMBADA INSERIDO NA GRADE DO GUICHÊ */}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={betType === "LAMBADA" ? "default" : "outline"}
+                    className={cn(
+                      "text-xs h-8 font-bold border-amber-500/25",
+                      betType === "LAMBADA" ? "bg-amber-600 text-white hover:bg-amber-700" : "text-amber-500 hover:bg-amber-500/10"
+                    )}
+                    onClick={() => {
+                      setBetType("LAMBADA");
+                      setNumberText("");
+                      setNumberText2("");
+                    }}
+                  >
+                    <Flame className="size-3.5 mr-1 text-amber-300 animate-pulse" /> LAMBADA
+                  </Button>
                 </div>
-
                 <div className="flex flex-col gap-4 border-t pt-4">
                   <div className="w-full">
-                    {betType === "GRUPO" || betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO" ? (
+                    {/* NOVO: GRADE DINÂMICA DA LAMBADA CONFORME O PAPEL FISICO */}
+                    {betType === "LAMBADA" ? (
+                      <div className="grid gap-4 sm:grid-cols-2 bg-amber-500/5 border border-amber-500/10 p-4 rounded-xl animate-in fade-in duration-150">
+                        <div className="space-y-2">
+                          <Label className="text-xs font-bold text-amber-600 uppercase tracking-wider">Regra de Validação</Label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <Button 
+                              size="sm" 
+                              type="button" 
+                              variant={lambadaTipo === "RP" ? "default" : "outline"}
+                              className={cn("h-9 font-bold text-xs", lambadaTipo === "RP" ? "bg-amber-600 text-white" : "")}
+                              onClick={() => setLambadaTipo("RP")}
+                            >
+                              ❌ Repetiu Perdeu (RP)
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              type="button" 
+                              variant={lambadaTipo === "CR" ? "default" : "outline"}
+                              className={cn("h-9 font-bold text-xs", lambadaTipo === "CR" ? "bg-amber-600 text-white" : "")}
+                              onClick={() => setLambadaTipo("CR")}
+                            >
+                              🔄 Com Repetição (CR)
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label className="text-xs font-bold text-amber-600 uppercase tracking-wider">Quantidade de Grupos (Nº Gr)</Label>
+                          <select
+                            value={lambadaGrupos}
+                            onChange={(e) => setLambadaGrupos(Number(e.target.value))}
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm font-mono font-bold shadow-sm text-foreground"
+                          >
+                            {Object.keys(COTACÕES_LAMBADA_LOCAL).map((g) => (
+                              <option key={g} value={g}>{g} Grupos Selecionados</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    ) : betType === "GRUPO" || betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO" ? (
                       <div className="flex flex-wrap gap-3 w-full">
                         <div className="space-y-1.5 flex-1 min-w-[150px]">
                           <Label htmlFor="grp">Grupo 1 / Animal</Label>
@@ -566,7 +680,6 @@ function PdvPage() {
                 </div>
               </div>
             ) : null}
-
             {lottery && lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho ? (
               <div className="panel p-5">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -681,6 +794,7 @@ function PdvPage() {
                     betType !== "DUQUE_GRUPO" && 
                     betType !== "TERNO_GRUPO" && 
                     betType !== "DUQUE_DEZENA" && 
+                    betType !== "LAMBADA" && 
                     !numberText) ||
                   (betType === "DUQUE_DEZENA" && (!numberText || !numberText2))
                 }
