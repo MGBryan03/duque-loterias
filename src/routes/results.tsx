@@ -120,12 +120,12 @@ function ResultsPage() {
   });
 
   const pendentesQuery = useQuery({
-    queryKey: ["draws-pendentes"],
+    queryKey: ["draws-pendentes-adm-manual"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("draws")
         .select("id, code, status, lottery_types(name)")
-        .in("status", ["OPEN", "CLOSED"])
+      .in("status", ["OPEN", "CLOSED", "CREATED"])
         .order("close_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
