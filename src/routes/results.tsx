@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Trophy, Calendar, CheckCircle2, RefreshCw, FileText } from "lucide-react";
+import { Trophy, Calendar, CheckCircle2, RefreshCw, FileText, Printer } from "lucide-react";
 import { dt, friendlyError } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +33,6 @@ interface Prize {
   grupo: number;
 }
 
-// 🦩 DICIONÁRIO COMPLETO COM OS NOMES POR EXTENSO E EMOJIS DOS ANIMAIS DO BICHO
 const ANIMAIS_BICHO: Record<number, { nome: string; emoji: string }> = {
   1: { nome: "Avestruz", emoji: "🦩" }, 2: { nome: "Águia", emoji: "🦅" }, 3: { nome: "Burro", emoji: "🦏" },
   4: { nome: "Borboleta", emoji: "🦋" }, 5: { nome: "Cachorro", emoji: "🐶" }, 6: { nome: "Cabra", emoji: "🐐" },
@@ -46,6 +45,15 @@ const ANIMAIS_BICHO: Record<number, { nome: string; emoji: string }> = {
   25: { nome: "Vaca", emoji: "🐄" }
 };
 
+// Remove acentuações para compatibilidade nativa de impressoras de hardware POS
+const ANIMAIS_BOBINA_LIMPO: Record<number, string> = {
+  1: "Avestruz", 2: "Aguia", 3: "Burro", 4: "Borboleta", 5: "Cachorro",
+  6: "Cabra", 7: "Carneiro", 8: "Camelo", 9: "Cobra", 10: "Coelho",
+  11: "Cavalo", 12: "Elefante", 13: "Galo", 14: "Gato", 15: "Jacare",
+  16: "Leao", 17: "Macaco", 18: "Porco", 19: "Pavao", 20: "Peru",
+  21: "Touro", 22: "Tigre", 23: "Urso", 24: "Veado", 25: "Vaca"
+};
+
 function obterGrupoPorDezena(dezenaStr: string): number {
   const d = Number(dezenaStr);
   if (isNaN(d)) return 1;
@@ -54,6 +62,39 @@ function obterGrupoPorDezena(dezenaStr: string): number {
   return grupo === 0 ? 25 : grupo;
 }
 
+// FORMATADOR DE SINAL: Converte os prêmios no layout idêntico à imagem enviada
+function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize[]): string {
+  const linhas: string[] = [];
+  linhas.push("      < DUQUE ***** >      ");
+  linhas.push("    VOCE PODE CONFIAR!    ");
+  linhas.push("--------------------------");
+  linhas.push("        RESULTADO         ");
+  linhas.push(`    Seg, ${new Date().toLocaleDateString("pt-BR")}    `);
+  linhas.push("--------------------------");
+  
+  const nomeHorario = codigoConcurso.toUpperCase();
+  const espacos = Math.max(0, Math.floor((26 - nomeHorario.length) / 2));
+  linhas.push(" ".repeat(espacos) + nomeHorario);
+  linhas.push("--------------------------");
+
+  // Ordena os prêmios por posição para garantir sequência de 1 a 7
+  const ordenados = [...listaPremios].sort((a, b) => a.position - b.position);
+
+  ordenados.forEach((p) => {
+    const prefixo = `${p.position}. `;
+    if (p.position <= 5) {
+      const bichoNome = ANIMAIS_BOBINA_LIMPO[p.grupo] || "Inexistente";
+      linhas.push(`${prefixo}${p.milhar.padStart(4, "0")}  ${p.grupo} ${bichoNome}`);
+    } else {
+      linhas.push(`${prefixo}${p.milhar.padStart(4, "0")}`);
+    }
+  });
+
+  linhas.push("--------------------------");
+  linhas.push(`IMPRESSO EM: ${new Date().toLocaleString("pt-BR")}`);
+  linhas.push("\n\n\n");
+  return linhas.join("\n");
+}
 function ResultsPage() {
   const qc = useQueryClient();
 
@@ -92,6 +133,7 @@ function ResultsPage() {
       return data ?? [];
     },
   });
+
   useEffect(() => {
     const soma = Number(m1 || 0) + Number(m2 || 0) + Number(m3 || 0) + Number(m4 || 0) + Number(m5 || 0);
     if (soma > 0) {
@@ -113,7 +155,6 @@ function ResultsPage() {
       setM7("");
     }
   }, [m1, m2]);
-
   const salvarResultadoMutation = useMutation({
     mutationFn: async () => {
       if (!concursoSelecionado) throw new Error("Selecione um concurso pendente");
@@ -147,8 +188,8 @@ function ResultsPage() {
           result: resultadoFinalJSON,
           status: "DRAWN",
           drawn_at: new Date().toISOString()
-        })
-        .eq("id", concursoSelecionado);
+        } as any)
+        .eq("id", concursoConcurso => concursoSelecionado);
 
       if (error) throw error;
     },
@@ -161,11 +202,12 @@ function ResultsPage() {
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
+
   return (
     <AppShell title="Central de Resultados e Extrações" subtitle="Publicações auditáveis e apuração de bilhetes premiados">
       <div className="space-y-6">
         
-        <div className="panel space-y-4 p-5 border border-primary/20 bg-primary/5">
+        <div className="panel space-y-4 p-5 border border-primary/20 bg-primary/5 rounded-xl">
           <div className="flex items-center gap-2 border-b pb-2 border-primary/10">
             <Trophy className="size-5 text-primary" />
             <h2 className="text-sm font-bold uppercase tracking-wider text-primary">Inserir e Publicar Resultado Oficial</h2>
@@ -248,7 +290,6 @@ function ResultsPage() {
 
         <div className="grid gap-4 lg:grid-cols-2">
           {(resultsQuery.data ?? []).map((d) => {
-            // DECODIFICADOR SEGURO: Força o texto/objeto genérico a virar um JSON estruturado
             let resultData: any = null;
             try {
               if (d.result) {
@@ -260,6 +301,26 @@ function ResultsPage() {
 
             const prizesList: Prize[] = resultData?.prizes || [];
 
+            // AÇÃO TÉRMICA: Gera o sinal bruto condensado idêntico à imagem de rua
+            const lidarComImprimirBobina = () => {
+              try {
+                if (prizesList.length === 0) throw new Error("Sem prêmios para imprimir");
+                
+                const textoBrutoPOS = emitirLayoutImpressaoBobina(d.code || "SORTEIO", prizesList);
+                
+                if ((window as any).AndroidPrinter?.printText) {
+                  (window as any).AndroidPrinter.printText(textoBrutoPOS);
+                  toast.success("Resultado enviado para a maquininha!");
+                } else {
+                  console.log("%c--- REVISÃO DE BOBINA OFFSHORE 58MM ---", "color: #f59e0b; font-weight: bold;");
+                  console.log(textoBrutoPOS);
+                  toast.success("Preview impresso no console de desenvolvedor!");
+                }
+              } catch (err: any) {
+                toast.error(err.message);
+              }
+            };
+
             return (
               <div key={d.id} className="panel p-5 bg-card border rounded-xl shadow-sm space-y-4">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b pb-2 border-border/60">
@@ -269,12 +330,21 @@ function ResultsPage() {
                       {(d.lottery_types as { name: string }).name}
                     </p>
                   </div>
-                  <p className="shrink-0 text-[11px] font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded">
-                    {dt(d.drawn_at)}
-                  </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[10px] gap-1 px-2 font-bold uppercase tracking-wider text-amber-500 border-amber-500/20 hover:bg-amber-500/10"
+                      onClick={lidarComImprimirBobina}
+                    >
+                      <Printer className="size-3" /> Imprimir Bobina
+                    </Button>
+                    <p className="text-[11px] font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded">
+                      {dt(d.drawn_at)}
+                    </p>
+                  </div>
                 </div>
 
-                {/* TABELA DE PRÊMIOS: Renderiza se houver dados no array decodificado */}
                 {prizesList.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left">
