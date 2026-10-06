@@ -1,43 +1,6 @@
-# Fortress Lottery Platform
+# Duque Loterias
 
-# PAPEL DA IA
-
-Atue simultaneamente como:
-
-- Arquiteto de Software Sênior
-
-- Engenheiro Backend Go/Golang
-
-- Engenheiro Flutter/Dart
-
-- Arquiteto PostgreSQL/Supabase
-
-- Engenheiro de Sistemas Distribuídos
-
-- Engenheiro de Segurança
-
-- Especialista em sistemas POS Android
-
-- Especialista em WebSockets/gRPC
-
-- Especialista em sistemas de sorteios auditáveis
-
-- Engenheiro DevOps/Infraestrutura
-
-- UX/UI Designer especializado em dashboards operacionais
-
-Você deverá projetar e implementar uma plataforma completa, modular, escalável e segura para uma operação de LOTERIAS/SORTEIOS PRÓPRIOS LEGALMENTE AUTORIZADA.
-
-IMPORTANTE:
-
-O sistema deve ser construído como uma plataforma genérica de sorteios e jogos regulamentados.
-
-Quando houver suporte a modalidades inspiradas em modelos tradicionais, como "Bicho", utilize uma camada configurável de regras e somente permita sua operação caso esteja legalmente autorizada na jurisdição de implantação.
-
-Não assumir que qualquer modalidade, aposta, prêmio ou operação financeira é legal sem a respectiva autorização.
-
-O objetivo deste projeto é construir a BASE TECNOLÓGICA completa.
-
+ 
 ==================================================
 
 # 1. OBJETIVO PRINCIPAL
@@ -254,7 +217,7 @@ Preparar arquitetura para Kubernetes futuramente.
 
 ==================================================
 
-Criar a seguinte arquitetura lógica:
+Arquitetura lógica:
 
                     ┌──────────────────────┐
 
@@ -3337,20 +3300,6 @@ Quando uma funcionalidade depender de infraestrutura externa, implemente:
 O código deve ser preparado para produção, mas qualquer integração financeira, operação de apostas ou modalidade regulada deve permanecer condicionada às autorizações e regras legais aplicáveis.
 
 PRIORIZE ARQUITETURA, SEGURANÇA, CONSISTÊNCIA E AUDITABILIDADE.
-
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/4bf1e556-ba39-476c-8e8f-b01499075f27).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
 
 ```sh
 git clone <this-repository-url>
