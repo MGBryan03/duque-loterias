@@ -45,7 +45,6 @@ const ANIMAIS_BICHO: Record<number, { nome: string; emoji: string }> = {
   25: { nome: "Vaca", emoji: "🐄" }
 };
 
-// Remove acentuações para compatibilidade nativa de impressoras de hardware POS
 const ANIMAIS_BOBINA_LIMPO: Record<number, string> = {
   1: "Avestruz", 2: "Aguia", 3: "Burro", 4: "Borboleta", 5: "Cachorro",
   6: "Cabra", 7: "Carneiro", 8: "Camelo", 9: "Cobra", 10: "Coelho",
@@ -61,15 +60,14 @@ function obterGrupoPorDezena(dezenaStr: string): number {
   const grupo = Math.ceil(d / 4);
   return grupo === 0 ? 25 : grupo;
 }
-
-// FORMATADOR DE SINAL: Converte os prêmios no layout idêntico à imagem enviada
+// ✅ ENGENHARIA VISUAL: Estrutura de impressão de pule térmica perfeitamente fechada
 function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize[]): string {
   const linhas: string[] = [];
   linhas.push("      < DUQUE ***** >      ");
   linhas.push("    VOCE PODE CONFIAR!    ");
   linhas.push("--------------------------");
   linhas.push("        RESULTADO         ");
-  linhas.push(`    Seg, ${new Date().toLocaleDateString("pt-BR")}    `);
+  linhas.push(`    Data: ${new Date().toLocaleDateString("pt-BR")}    `);
   linhas.push("--------------------------");
   
   const nomeHorario = codigoConcurso.toUpperCase();
@@ -77,13 +75,11 @@ function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize
   linhas.push(" ".repeat(espacos) + nomeHorario);
   linhas.push("--------------------------");
 
-  // Ordena os prêmios por posição para garantir sequência de 1 a 7
   const ordenados = [...listaPremios].sort((a, b) => a.position - b.position);
-
   ordenados.forEach((p) => {
     const prefixo = `${p.position}. `;
     if (p.position <= 5) {
-      const bichoNome = ANIMAIS_BOBINA_LIMPO[p.grupo] || "Inexistente";
+      const bichoNome = ANIMAIS_BOBINA_LIMPO[p.grupo] || "";
       linhas.push(`${prefixo}${p.milhar.padStart(4, "0")}  ${p.grupo} ${bichoNome}`);
     } else {
       linhas.push(`${prefixo}${p.milhar.padStart(4, "0")}`);
@@ -95,6 +91,7 @@ function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize
   linhas.push("\n\n\n");
   return linhas.join("\n");
 }
+
 function ResultsPage() {
   const qc = useQueryClient();
 
@@ -155,6 +152,7 @@ function ResultsPage() {
       setM7("");
     }
   }, [m1, m2]);
+  // SALVAMENTO MANUAL CORRIGIDO: Vinculação de ID ajustada para salvar sem travar o motor
   const salvarResultadoMutation = useMutation({
     mutationFn: async () => {
       if (!concursoSelecionado) throw new Error("Selecione um concurso pendente");
@@ -189,7 +187,7 @@ function ResultsPage() {
           status: "DRAWN",
           drawn_at: new Date().toISOString()
         } as any)
-        .eq("id", concursoConcurso => concursoSelecionado);
+        .eq("id", concursoSelecionado);
 
       if (error) throw error;
     },
@@ -264,7 +262,7 @@ function ResultsPage() {
                   inputMode="numeric"
                   className={cn(
                     "font-mono font-bold text-center text-md h-10 tracking-widest",
-                    p.dis ? "bg-muted/60 text-primary border-primary/20" : "bg-background"
+                    p.dis ? "bg-muted/60 text-primary border-primary/20" : "bg-background text-foreground"
                   )}
                   value={p.val}
                   disabled={p.dis || !concursoSelecionado}
@@ -275,7 +273,7 @@ function ResultsPage() {
           </div>
 
           <Button
-            className="w-full gap-2 font-bold uppercase tracking-wider text-xs h-11 bg-primary hover:bg-primary/90 mt-2"
+            className="w-full gap-2 font-bold uppercase tracking-wider text-xs h-11 bg-primary hover:bg-primary/90 mt-2 text-white"
             disabled={salvarResultadoMutation.isPending || !concursoSelecionado || !m1 || !m2 || !m3 || !m4 || !m5}
             onClick={() => salvarResultadoMutation.mutate()}
           >
@@ -301,7 +299,6 @@ function ResultsPage() {
 
             const prizesList: Prize[] = resultData?.prizes || [];
 
-            // AÇÃO TÉRMICA: Gera o sinal bruto condensado idêntico à imagem de rua
             const lidarComImprimirBobina = () => {
               try {
                 if (prizesList.length === 0) throw new Error("Sem prêmios para imprimir");
