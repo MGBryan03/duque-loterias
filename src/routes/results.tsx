@@ -56,7 +56,7 @@ const ANIMAIS_BOBINA_LIMPO: Record<number, string> = {
 function obterGrupoPorDezena(dezenaStr: string): number {
   const d = Number(dezenaStr);
   if (isNaN(d)) return 1;
-  if (d === 0) return 25; 
+  if (d === 0) return 25;
   const grupo = Math.ceil(d / 4);
   return grupo === 0 ? 25 : grupo;
 }
@@ -70,7 +70,7 @@ function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize
   linhas.push("        RESULTADO         ");
   linhas.push(`    Seg, ${new Date().toLocaleDateString("pt-BR")}    `);
   linhas.push("--------------------------");
-  
+
   const nomeHorario = codigoConcurso.toUpperCase();
   const espacos = Math.max(0, Math.floor((26 - nomeHorario.length) / 2));
   linhas.push(" ".repeat(espacos) + nomeHorario);
@@ -125,7 +125,7 @@ function ResultsPage() {
       const { data, error } = await supabase
         .from("draws")
         .select("id, code, status, lottery_types(name)")
-      .in("status", ["OPEN", "CLOSED", "CREATED"])
+        .in("status", ["OPEN", "CLOSED", "CREATED"])
         .order("close_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -142,27 +142,24 @@ function ResultsPage() {
     }
   }, [m1, m2, m3, m4, m5]);
 
-  useEffect(() => {
-    const m1Num = Number(m1 || 0);
-    const m2Num = Number(m2 || 0);
-    const produto = m1Num * m2Num;
-    if (produto > 0) {
-      const stringProduto = String(produto).padStart(4, "0");
-      setM7(stringProduto.slice(-4));
-    } else {
-      setM7("");
-    }
-  }, [m1, m2]);
 
   // MUTAÇÃO REVISADA: Utiliza a RPC dedicada que persiste o resultado ignorando travas de acúmulo
   const salvarResultadoMutation = useMutation({
     mutationFn: async () => {
       if (!concursoSelecionado) throw new Error("Selecione um concurso pendente");
-      
+
+      // 🎨 CORREÇÃO CIRÚRGICA: Permite que o 7º prêmio seja salvo com 3 dígitos (padrão tradicional de rua)
       const milharesArray = [m1, m2, m3, m4, m5, m6, m7];
       milharesArray.forEach((m, idx) => {
-        if (m.length !== 4) throw new Error(`O ${idx + 1}º prêmio deve conter exatamente 4 dígitos`);
+        const posicaoNaGrade = idx + 1;
+        if (posicaoNaGrade === 7) {
+          if (m.length !== 3) throw new Error(`O 7º prêmio deve conter exatamente 3 dígitos`);
+        } else {
+          if (m.length !== 4) throw new Error(`O ${posicaoNaGrade}º prêmio deve conter exatamente 4 dígitos`);
+        }
       });
+
+
 
       const premiosCalculados: Prize[] = milharesArray.map((m, idx) => {
         const centena = m.slice(-3);
@@ -202,7 +199,7 @@ function ResultsPage() {
   return (
     <AppShell title="Central de Resultados e Extrações" subtitle="Publicações auditáveis e apuração de bilhetes premiados">
       <div className="space-y-6">
-        
+
         <div className="panel space-y-4 p-5 border border-primary/20 bg-primary/5 rounded-xl">
           <div className="flex items-center gap-2 border-b pb-2 border-primary/10">
             <Trophy className="size-5 text-primary" />
@@ -228,11 +225,11 @@ function ResultsPage() {
                 </SelectContent>
               </Select>
             </div>
-            
+
             <div className="md:col-span-2 text-right">
-              <Button 
-                size="sm" 
-                variant="outline" 
+              <Button
+                size="sm"
+                variant="outline"
                 type="button"
                 className="h-9 gap-1.5 text-xs font-semibold"
                 onClick={() => qc.invalidateQueries({ queryKey: ["draws-pendentes"] })}
@@ -250,13 +247,16 @@ function ResultsPage() {
               { label: "4º Prêmio", val: m4, set: setM4, holder: "Milhar 4" },
               { label: "5º Prêmio", val: m5, set: setM5, holder: "Milhar 5" },
               { label: "6º Prêmio (Soma)", val: m6, set: setM6, holder: "Automático", dis: true },
-              { label: "7º Prêmio (Prod)", val: m7, set: setM7, holder: "Automático", dis: true },
+              { label: "7º Prêmio", val: m7, set: setM7, holder: "3 dígitos", maxLen: 3 },
+
+
             ].map((p, idx) => (
               <div key={idx} className="space-y-1.5">
                 <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">{p.label}</Label>
                 <Input
                   placeholder={p.holder}
-                  maxLength={4}
+                  maxLength={p.maxLen || 4}
+
                   inputMode="numeric"
                   className={cn(
                     "font-mono font-bold text-center text-md h-10 tracking-widest",
@@ -301,9 +301,9 @@ function ResultsPage() {
                 if (!prizesList || prizesList.length === 0) {
                   throw new Error("Aguardando digitação das milhares oficiais para este horário.");
                 }
-                
+
                 const textoBrutoPOS = emitirLayoutImpressaoBobina(d.code || "SORTEIO", prizesList);
-                
+
                 if ((window as any).AndroidPrinter?.printText) {
                   (window as any).AndroidPrinter.printText(textoBrutoPOS);
                   toast.success("Resultado enviado para a maquininha!");
@@ -392,7 +392,7 @@ function ResultsPage() {
               </div>
             );
           })}
-          
+
           {(resultsQuery.data ?? []).length === 0 && (
             <div className="lg:col-span-2 panel p-8 text-center text-xs text-muted-foreground italic border-dashed">
               Nenhum resultado publicado hoje. Selecione um concurso aberto acima para registrar o primeiro sorteio.
