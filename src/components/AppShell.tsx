@@ -10,6 +10,7 @@ import {
   Settings,
   Ticket,
   Trophy,
+  TrendingUp,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ const NAV = [
   { to: "/tickets", label: "Bilhetes", Icon: ClipboardList },
   { to: "/results", label: "Resultados", Icon: Activity },
   { to: "/audit", label: "Auditoria", Icon: FileSearch },
+  { to: "/dashboard-stats", label: "Financeiro", Icon: TrendingUp },
   { to: "/settings", label: "Configurações", Icon: Settings },
 ] as const;
 
