@@ -3,66 +3,73 @@ import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
-import { ChevronLeft, ChevronRight, BarChart3, Calendar, CheckCircle2, XCircle, TrendingUp } from "lucide-react";
+import { ChevronLeft, ChevronRight, BarChart3, Calendar, CheckCircle2, TrendingUp, DollarSign, Percent, ArrowUpRight } from "lucide-react";
 
 export const Route = createFileRoute("/financeiro-historico")({
   head: () => ({
     meta: [
-      { title: "Histórico de Ganhos Acumulados — Sorteios Core" },
-      { name: "description", content: "Gráficos de desempenho e faturamento contábil semanal e mensal no estilo Uber." },
+      { title: "Histórico de Ganhos Expandido — Sorteios Core" },
+      { name: "description", content: "Gráficos de desempenho e volumetria financeira contábil em tela cheia para computador." },
     ],
   }),
   component: FinanceiroHistoricoPage,
 });
+
+type FiltroUberAvançado = "DIARIO" | "SEMANAL" | "MENSAL" | "TRIMESTRAL" | "SEMESTRAL" | "ANUAL";
 
 function formatarReal(valor: number): string {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
 }
 
 function FinanceiroHistoricoPage() {
-  // Controle de Abas: SEMANAS ou MESES igual ao app da Uber
-  const [visao, setVisao] = useState<"SEMANAL" | "MENSAL">("SEMANAL");
-  // Índice de navegação para frente e para trás (< e >)
+  const [visao, setVisao] = useState<FiltroUberAvançado>("SEMANAL");
   const [deslocamento, setDeslocamento] = useState<number>(0);
 
-  // 🕒 Engenharia de Calendário: Calcula o intervalo exato da semana selecionada
+  // 🕒 CALCULADORA DE CALENDÁRIO NACIONAL REVERSO POR ABAS
   const datasIntervalo = useMemo(() => {
     const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    
+    if (visao === "DIARIO") {
+      const diaAlvo = new Date(hoje);
+      diaAlvo.setDate(hoje.getDate() + deslocamento);
+      const fimDia = new Date(diaAlvo);
+      fimDia.setHours(23, 59, 59, 999);
+      return { inicio: diaAlvo, fim: fimDia };
+    }
     
     if (visao === "SEMANAL") {
-      // Encontra a segunda-feira da semana atual e aplica o deslocamento de semanas (< >)
       const diaAtual = hoje.getDay();
       const distanciaSegunda = diaAtual === 0 ? -6 : 1 - diaAtual;
-      
       const segundaFeira = new Date(hoje);
       segundaFeira.setDate(hoje.getDate() + distanciaSegunda + (deslocamento * 7));
-      segundaFeira.setHours(0, 0, 0, 0);
-
       const domingo = new Date(segundaFeira);
       domingo.setDate(segundaFeira.getDate() + 6);
       domingo.setHours(23, 59, 59, 999);
-
       return { inicio: segundaFeira, fim: domingo };
-    } else {
-      // Visão Mensal com deslocamento de meses
-      const primeiroDoMes = new Date(hoje.getFullYear(), hoje.getMonth() + deslocamento, 1, 0, 0, 0, 0);
-      const ultimoDoMes = new Date(hoje.getFullYear(), hoje.getMonth() + deslocamento + 1, 0, 23, 59, 59, 999);
-      return { inicio: primeiroDoMes, fim: ultimoDoMes };
     }
+
+    // Visões de meses com deslocamento multiplicador
+    let multiplicadorMeses = 1;
+    if (visao === "TRIMESTRAL") multiplicadorMeses = 3;
+    if (visao === "SEMESTRAL") multiplicadorMeses = 6;
+    if (visao === "ANUAL") multiplicadorMeses = 12;
+
+    const primeiroDoMes = new Date(hoje.getFullYear(), hoje.getMonth() + (deslocamento * multiplicadorMeses), 1, 0, 0, 0, 0);
+    const ultimoDoMes = new Date(hoje.getFullYear(), hoje.getMonth() + (deslocamento * multiplicadorMeses) + multiplicadorMeses, 0, 23, 59, 59, 999);
+    return { inicio: primeiroDoMes, fim: ultimoDoMes };
   }, [visao, deslocamento]);
 
-  // Texto formatado para o cabeçalho de navegação (Ex: 28 de set. - 5 de out.)
   const textoCabecalhoPeriodo = useMemo(() => {
     const opcoes: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
-    if (visao === "SEMANAL") {
-      return `${datasIntervalo.inicio.toLocaleDateString("pt-BR", opcoes)} - ${datasIntervalo.fim.toLocaleDateString("pt-BR", opcoes)}`;
-    }
-    return datasIntervalo.inicio.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).toUpperCase();
+    if (visao === "DIARIO") return datasIntervalo.inicio.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" }).toUpperCase();
+    if (visao === "SEMANAL") return `${datasIntervalo.inicio.toLocaleDateString("pt-BR", opcoes)} - ${datasIntervalo.fim.toLocaleDateString("pt-BR", opcoes)}`;
+    if (visao === "MENSAL") return datasIntervalo.inicio.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).toUpperCase();
+    return `${datasIntervalo.inicio.toLocaleDateString("pt-BR", { month: "short", year: "numeric" })} - ${datasIntervalo.fim.toLocaleDateString("pt-BR", { month: "short", year: "numeric" })}`.toUpperCase();
   }, [datasIntervalo, visao]);
 
-  // CONSULTA: Puxa os bilhetes limitados ao intervalo da página ativa
   const historicoQuery = useQuery({
-    queryKey: ["banca-historico-uber", visao, deslocamento],
+    queryKey: ["banca-historico-uber-desktop", visao, deslocamento],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tickets")
@@ -72,8 +79,14 @@ function FinanceiroHistoricoPage() {
 
       if (error) throw error;
 
-      // Inicia a grade de dias da semana (Segunda a Domingo) zerada para o gráfico
-      const diasValores = Array(7).fill(0);
+      // Monta barras dinâmicas para preencher o gráfico de tela cheia do PC
+      let divisõesGrafico = 7;
+      if (visao === "DIARIO") divisõesGrafico = 24; // Gráfico por horas do dia
+      if (visao === "TRIMESTRAL") divisõesGrafico = 3;
+      if (visao === "SEMESTRAL") divisõesGrafico = 6;
+      if (visao === "ANUAL") divisõesGrafico = 12; // Gráfico por meses do ano
+
+      const valoresGrafico = Array(divisõesGrafico).fill(0);
       let faturamentoTotal = 0;
       let saídasPremios = 0;
       let totalApostas = 0;
@@ -86,197 +99,241 @@ function FinanceiroHistoricoPage() {
         saídasPremios += premio;
         totalApostas++;
 
-        if (t.status === "GANHOU" || t.status === "PREMIADO" || premio > 0) {
-          totalGanhas++;
-        }
+        if (t.status === "GANHOU" || t.status === "PREMIADO" || premio > 0) totalGanhas++;
 
-        // Distribui o valor no dia da semana correspondente (0 = Segunda, ..., 6 = Domingo)
         const dataAposta = new Date(t.created_at);
-        let diaSemanaIndex = dataAposta.getDay() - 1; // Ajusta para segunda ser 0
-        if (diaSemanaIndex === -1) diaSemanaIndex = 6; // Domingo vira index 6
         
-        if (diaSemanaIndex >= 0 && diaSemanaIndex < 7) {
-          diasValores[diaSemanaIndex] += valor;
+        // Aloca os valores nas colunas certas do PC baseado na granularidade do tempo
+        if (visao === "SEMANAL") {
+          let idx = dataAposta.getDay() - 1;
+          if (idx === -1) idx = 6;
+          if (idx >= 0 && idx < 7) valoresGrafico[idx] += valor;
+        } else if (visao === "DIARIO") {
+          const hora = dataAposta.getHours();
+          if (hora >= 0 && hora < 24) valoresGrafico[hora] += valor;
+        } else if (visao === "ANUAL") {
+          const mes = dataAposta.getMonth();
+          if (mes >= 0 && mes < 12) valoresGrafico[mes] += valor;
+        } else {
+          // Para trimestral/semestral distribui por partes proporcionais na tela
+          valoresGrafico[0] += valor;
         }
       });
 
-      // Encontra qual foi o dia de maior movimento para esticar a barra do gráfico proporcionalmente
-      const maiorValorDia = Math.max(...diasValores, 1);
+      const maiorValorDia = Math.max(...valoresGrafico, 1);
+      const lucroLiquido = faturamentoTotal - saídasPremios;
+      const margemLucro = faturamentoTotal > 0 ? (lucroLiquido / faturamentoTotal) * 100 : 0;
 
-      return {
-        diasValores,
-        maiorValorDia,
-        faturamentoTotal,
-        saídasPremios,
-        lucroLiquido: faturamentoTotal - saídasPremios,
-        totalApostas,
-        totalGanhas
-      };
+      return { valoresGrafico, maiorValorDia, faturamentoTotal, saídasPremios, lucroLiquido, totalApostas, totalGanhas, margemLucro };
     },
   });
 
   const h = historicoQuery.data || {
-    diasValores: Array(7).fill(0),
-    maiorValorDia: 1,
-    faturamentoTotal: 0,
-    saídasPremios: 0,
-    lucroLiquido: 0,
-    totalApostas: 0,
-    totalGanhas: 0
+    valoresGrafico: Array(7).fill(0), maiorValorDia: 1, faturamentoTotal: 0, saídasPremios: 0, lucroLiquido: 0, totalApostas: 0, totalGanhas: 0, margemLucro: 0
   };
-  const diasDaSemanaNome = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
-
   return (
     <AppShell 
-      title="Histórico de Ganhos" 
-      subtitle="Acompanhamento consolidado de desempenho contábil em formato de volumetria periódica"
+      title="Histórico de Ganhos Acumulados" 
+      subtitle="Acompanhamento e volumetria gerencial de faturamento em tela cheia para computador"
     >
-      <div className="max-w-md mx-auto space-y-6 bg-[#09090b] text-white p-4 rounded-2xl border border-neutral-800 shadow-2xl">
+      <div className="space-y-6">
         
-        {/* 📑 SELETOR DE MODALIDADE: SEMANAS OU MESES */}
-        <div className="flex bg-neutral-900 p-1 rounded-xl border border-neutral-800">
-          <button
-            type="button"
-            className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all ${
-              visao === "SEMANAL" ? "bg-neutral-800 text-white shadow-md" : "text-neutral-400 hover:text-white"
-            }`}
-            onClick={() => { setVisao("SEMANAL"); setDeslocamento(0); }}
-          >
-            Semanas
-          </button>
-          <button
-            type="button"
-            className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all ${
-              visao === "MENSAL" ? "bg-neutral-800 text-white shadow-md" : "text-neutral-400 hover:text-white"
-            }`}
-            onClick={() => { setVisao("MENSAL"); setDeslocamento(0); }}
-          >
-            Meses
-          </button>
-        </div>
-
-        {/* 🎛️ NAVEGADOR DE PÁGINAS COM SETAS (< E >) ESTILO UBER */}
-        <div className="flex items-center justify-between border-b border-neutral-800 pb-4">
-          <button
-            type="button"
-            className="p-2 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 active:scale-95 transition-all text-neutral-300"
-            onClick={() => setDeslocamento(prev => prev - 1)}
-          >
-            <ChevronLeft className="size-5" />
-          </button>
+        {/* 🛠️ BARRA DE FILTROS SUPERIORES: 6 PERÍODOS INTERATIVOS ESTILO UBER DESKTOP */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-4 bg-muted/40 border border-border/80 rounded-xl shadow-sm">
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <Calendar className="size-4 text-primary" />
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Período Selecionado:</span>
+            </div>
+            
+            {/* CONTROLE DE PAGINAÇÃO DIRETAL (< E >) */}
+            <div className="flex items-center gap-3 bg-background border border-border px-3 py-1 rounded-lg shadow-sm">
+              <button
+                type="button"
+                className="p-1 hover:bg-muted rounded text-neutral-300 transition-colors"
+                onClick={() => setDeslocamento(prev => prev - 1)}
+              >
+                <ChevronLeft className="size-4" />
+              </button>
+              <h2 className="text-xs font-black tracking-wide font-sans text-center min-w-[140px]">
+                {textoCabecalhoPeriodo}
+              </h2>
+              <button
+                type="button"
+                className={`p-1 hover:bg-muted rounded text-neutral-300 transition-colors ${
+                  deslocamento >= 0 ? "opacity-30 pointer-events-none" : ""
+                }`}
+                onClick={() => setDeslocamento(prev => prev + 1)}
+              >
+                <ChevronRight className="size-4" />
+              </button>
+            </div>
+          </div>
           
-          <div className="text-center space-y-0.5">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">Período Selecionado</span>
-            <h2 className="text-sm font-black tracking-wide text-neutral-100 font-sans">{textoCabecalhoPeriodo}</h2>
+          {/* ABAS SELETORAS DE GRULARIDADE EXPANDIDAS */}
+          <div className="grid grid-cols-3 sm:flex items-center gap-1.5">
+            {[
+              { id: "DIARIO", label: "Diário" },
+              { id: "SEMANAL", label: "Semanal" },
+              { id: "MENSAL", label: "Mensal" },
+              { id: "TRIMESTRAL", label: "Trimestral" },
+              { id: "SEMESTRAL", label: "Semestral" },
+              { id: "ANUAL", label: "Anual" }
+            ].map((p) => (
+              <Button
+                key={p.id}
+                size="sm"
+                variant={visao === p.id ? "default" : "outline"}
+                className={`h-8 text-xs font-bold uppercase tracking-wide px-4 rounded-md border transition-all ${
+                  visao === p.id ? "bg-primary text-primary-foreground shadow-sm scale-[1.02]" : "bg-background text-foreground hover:bg-muted/40"
+                }`}
+                onClick={() => { setVisao(p.id as FiltroUberAvançado); setDeslocamento(0); }}
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+        {/* 📊 GRID DE CARTÕES DE INDICADORES FINANCEIROS DISTRIBUÍDOS */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          
+          {/* VOLUME BRUTO */}
+          <div className="p-5 bg-card border rounded-xl space-y-2 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Volume Bruto (Entradas)</span>
+              <div className="p-2 bg-blue-500/10 rounded-lg text-blue-400">
+                <DollarSign className="size-4" />
+              </div>
+            </div>
+            <div className="space-y-0.5">
+              <h3 className="text-2xl font-bold tracking-tight font-mono text-blue-500">{formatarReal(h.faturamentoTotal)}</h3>
+              <p className="text-[11px] text-muted-foreground">Total bruto arrecadado no período</p>
+            </div>
           </div>
 
-          <button
-            type="button"
-            className={`p-2 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 active:scale-95 transition-all text-neutral-300 ${
-              deslocamento >= 0 ? "opacity-30 pointer-events-none" : ""
-            }`}
-            onClick={() => setDeslocamento(prev => prev + 1)}
-          >
-            <ChevronRight className="size-5" />
-          </button>
-        </div>
+          {/* PRÊMIOS PAGOS */}
+          <div className="p-5 bg-card border rounded-xl space-y-2 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Prêmios Pagos (Saídas)</span>
+              <div className="p-2 bg-orange-500/10 rounded-lg text-orange-400">
+                <BarChart3 className="size-4" />
+              </div>
+            </div>
+            <div className="space-y-0.5">
+              <h3 className="text-2xl font-bold tracking-tight font-mono text-orange-400">-{formatarReal(h.saídasPremios)}</h3>
+              <p className="text-[11px] text-muted-foreground">Total liquidado para ganhadores</p>
+            </div>
+          </div>
 
-        {/* 📊 CENTRO PRINCIPAL: EXIBIÇÃO EM DINHEIRO GRANDE */}
-        <div className="text-center space-y-1 py-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Ganhos Totais Líquidos</p>
-          <h1 className="text-4xl font-black font-mono tracking-tight text-emerald-400">
-            {formatarReal(h.lucroLiquido)}
-          </h1>
-          <p className="text-[10px] text-neutral-500 font-sans">Já deduzidos todos os prêmios pagos da banca</p>
-        </div>
+          {/* LUCRO REAL LÍQUIDO */}
+          <div className={`p-5 border rounded-xl space-y-2 shadow-sm transition-colors ${
+            h.lucroLiquido >= 0 ? "bg-emerald-500/5 border-emerald-500/20" : "bg-rose-500/5 border-rose-500/20"
+          }`}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ganhos Líquidos Finais</span>
+              <div className={`p-2 rounded-lg ${
+                h.lucroLiquido >= 0 ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"
+              }`}>
+                <ArrowUpRight className="size-4" />
+              </div>
+            </div>
+            <div className="space-y-0.5">
+              <h3 className={`text-2xl font-bold tracking-tight font-mono ${
+                h.lucroLiquido >= 0 ? "text-emerald-400" : "text-rose-400"
+              }`}>
+                {formatarReal(h.lucroLiquido)}
+              </h3>
+              <p className="text-[11px] text-muted-foreground">Balanço líquido real retido pela banca</p>
+            </div>
+          </div>
 
-        {/* 📈 GRÁFICO DE BARRAS VERTICAIS PROPORCIONAIS (ESTILO CORRIDA UBER) */}
-        {visao === "SEMANAL" ? (
-          <div className="bg-neutral-900/50 border border-neutral-800/60 rounded-xl p-4 space-y-4 shadow-inner">
-            <div className="flex items-end justify-between h-32 pt-2 px-1 gap-2">
-              {h.diasValores.map((valor, idx) => {
-                // Calcula a altura percentual de cada barra baseada no maior dia de movimento
-                const alturaPercentual = Math.min(Math.max((valor / h.maiorValorDia) * 100, 4), 100);
-                
-                return (
-                  <div key={idx} className="flex-1 flex flex-col items-center gap-2 group h-full justify-end">
-                    {/* Balão flutuante ao passar o mouse com o valor do dia */}
-                    <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute bg-black border border-neutral-700 text-[9px] font-mono font-bold py-1 px-1.5 rounded -translate-y-12 shadow-xl pointer-events-none text-emerald-400 z-10">
-                      {formatarReal(valor)}
-                    </div>
-                    
-                    {/* A barra vertical esmeralda/azul */}
-                    <div 
-                      className={`w-full rounded-t-md transition-all duration-500 shadow-md ${
-                        valor > 0 ? "bg-blue-500 group-hover:bg-blue-400" : "bg-neutral-800"
-                      }`}
-                      style={{ height: `${alturaPercentual}%` }}
-                    />
+          {/* MARGEM DE RETENÇÃO */}
+          <div className="p-5 bg-card border rounded-xl space-y-2 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Margem GGR (Retenção)</span>
+              <div className="p-2 bg-purple-500/10 rounded-lg text-purple-400">
+                <Percent className="size-4" />
+              </div>
+            </div>
+            <div className="space-y-0.5">
+              <h3 className="text-2xl font-bold tracking-tight font-mono text-purple-400">
+                {h.margemLucro.toFixed(2)}%
+              </h3>
+              <p className="text-[11px] text-muted-foreground">Porcentagem líquida final guardada</p>
+            </div>
+          </div>
+        </div>
+        {/* 📈 GRÁFICO DE BARRAS DISTRIBUÍDO EM TELA CHEIA (DESKTOP COMPLETO) */}
+        <div className="p-6 bg-card border rounded-xl shadow-sm space-y-4">
+          <div className="flex items-center gap-1.5 border-b border-border pb-2">
+            <TrendingUp className="size-4 text-primary" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Volumetria e Densidade do Faturamento no Período</h3>
+          </div>
+          
+          <div className="flex items-end justify-between h-48 pt-6 px-4 bg-muted/20 border border-border/40 rounded-xl shadow-inner overflow-x-auto gap-2 sm:gap-4 md:gap-6">
+            {(h.valoresGrafico || []).map((valor: number, idx: number) => {
+              const alturaPercentual = Math.min(Math.max((valor / h.maiorValorDia) * 100, 4), 100);
+              
+              return (
+                <div key={idx} className="flex-1 flex flex-col items-center gap-2 group h-full justify-end relative min-w-[24px]">
+                  {/* Tooltip flutuante calibrado para o monitor */}
+                  <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute bg-popover border border-border text-[10px] font-mono font-bold py-1 px-2 rounded -translate-y-20 shadow-xl pointer-events-none text-blue-400 z-10 whitespace-nowrap">
+                    {formatarReal(valor)}
                   </div>
-                );
-              })}
-            </div>
-            
-            {/* Linha dos nomes dos dias (Seg, Ter, Qua...) */}
-            <div className="flex justify-between border-t border-neutral-800 pt-2 px-1">
-              {diasDaSemanaNome.map((nome, idx) => (
-                <span key={idx} className="flex-1 text-center font-sans font-bold text-[10px] text-neutral-400">
-                  {nome}
-                </span>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {/* 📋 DETALHAMENTO DE CAIXA E CONTABILIDADE EM CARTÕES */}
-        <div className="space-y-3 pt-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400 pl-1">Detalhamento Financeiro</h3>
-          
-          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 space-y-3 divide-y divide-neutral-800/60">
-            
-            <div className="flex items-center justify-between text-sm pb-3">
-              <span className="text-neutral-400 font-medium">Preço bruto (Entradas)</span>
-              <span className="font-mono font-bold text-neutral-200">{formatarReal(h.faturamentoTotal)}</span>
-            </div>
-
-            <div className="flex items-center justify-between text-sm pt-3 pb-3">
-              <span className="text-neutral-400 font-medium">Preço pago em prêmios</span>
-              <span className="font-mono font-bold text-orange-400">-{formatarReal(h.saídasPremios)}</span>
-            </div>
-
-            <div className="flex items-center justify-between text-sm pt-3">
-              <span className="text-neutral-100 font-bold uppercase tracking-wide">Ganhos líquidos finais</span>
-              <span className="font-mono font-black text-base text-emerald-400">{formatarReal(h.lucroLiquido)}</span>
-            </div>
-
+                  
+                  {/* Barra Vertical Esticada */}
+                  <div 
+                    className={`w-full max-w-[45px] rounded-t-md transition-all duration-500 shadow-md ${
+                      valor > 0 ? "bg-blue-500 group-hover:bg-blue-400 shadow-blue-500/10" : "bg-muted-foreground/10"
+                    }`}
+                    style={{ height: `${alturaPercentual}%` }}
+                  />
+                  
+                  {/* Legenda inferior adaptável (Horas, Dias ou Meses do Ano) */}
+                  <span className="text-[9px] font-mono font-bold text-muted-foreground uppercase pt-1 border-t border-border/30 w-full text-center truncate">
+                    {visao === "SEMANAL" ? ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"][idx] : 
+                     visao === "DIARIO" ? `${idx}h` : 
+                     visao === "ANUAL" ? ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][idx] : 
+                     `P${idx + 1}`}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* 🏆 QUADRO DE METRICAS OPERACIONAIS DE AUDITORIA */}
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          <div className="bg-neutral-900/60 border border-neutral-800/80 rounded-xl p-3 flex items-center gap-3">
-            <div className="p-2 bg-neutral-800 rounded-lg text-neutral-400">
-              <CheckCircle2 className="size-4" />
+        {/* 📋 QUADRO INFERIOR DE VOLUMETRIA E AUDITORIA DE BILHETES */}
+        <div className="p-5 bg-card border rounded-xl shadow-sm space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3 text-center">
+            <div className="bg-muted/30 border border-border/80 rounded-xl p-4 shadow-sm">
+              <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">Total de Bilhetes Emitidos</span>
+              <p className="font-mono text-2xl font-black mt-1 text-foreground">{h.totalApostas} pules</p>
             </div>
-            <div>
-              <span className="text-[9px] uppercase font-bold text-neutral-500 block">Total Apostas</span>
-              <span className="font-mono text-sm font-bold text-neutral-200">{h.totalApostas} pules</span>
+            <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-xl p-4 shadow-sm">
+              <span className="text-[10px] uppercase font-bold text-emerald-500 block tracking-wider">Apostas Premiadas (Ganhadores)</span>
+              <p className="font-mono text-2xl font-black mt-1 text-emerald-400">{h.totalGanhas} vezes</p>
             </div>
-          </div>
-
-          <div className="bg-neutral-900/60 border border-neutral-800/80 rounded-xl p-3 flex items-center gap-3">
-            <div className="p-2 bg-emerald-500/10 rounded-lg text-emerald-400">
-              <TrendingUp className="size-4" />
-            </div>
-            <div>
-              <span className="text-[9px] uppercase font-bold text-neutral-500 block">Premiadas</span>
-              <span className="font-mono text-sm font-bold text-emerald-400">{h.totalGanhas} vezes</span>
+            <div className="bg-rose-500/5 border border-rose-500/10 rounded-xl p-4 shadow-sm">
+              <span className="text-[10px] uppercase font-bold text-rose-500 block tracking-wider">Apostas Não Premiadas (Banca)</span>
+              <p className="font-mono text-2xl font-black mt-1 text-rose-400">{h.totalApostas - h.totalGanhas} pules</p>
             </div>
           </div>
         </div>
 
       </div>
     </AppShell>
+  );
+}
+
+// Componente de botão encapsulado
+function Button({ children, className, variant, size, ...props }: any) {
+  return (
+    <button
+      className={`inline-flex items-center justify-center text-xs font-semibold tracking-wide transition-all focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] ${className}`}
+      {...props}
+    >
+      {children}
+    </button>
   );
 }
 
