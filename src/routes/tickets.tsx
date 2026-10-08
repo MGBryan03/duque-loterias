@@ -130,7 +130,18 @@ function TicketsPage() {
                   <td className="px-4 py-3 font-semibold">{brl(t.amount)}</td>
                   <td className="px-4 py-3 text-muted-foreground text-xs">{dt(t.issued_at)}</td>
                   <td className="px-4 py-3">
-                    <StatusPill status={t.status} />
+                    {/* 🌟 CORES DOS STATUS CALIBRADAS: Verde para GANHOU, Vermelho para PERDEU e Azul para EMITIDO */}
+                    <span
+                      className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider font-sans border text-center min-w-[90px] ${
+                        t.status === "GANHOU" || t.status === "PREMIADO"
+                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                          : t.status === "PERDEU"
+                          ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
+                          : "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                      }`}
+                    >
+                      {t.status === "PREMIADO" || t.status === "GANHOU" ? "🏆 GANHOU" : t.status}
+                    </span>
                   </td>
                 </tr>
               );
