@@ -38,20 +38,22 @@ function RecolhesLinhasPage() {
   const [recolheFiltroId, setRecolheFiltroId] = useState<string>("");
   const [linhaFiltroId, setLinhaFiltroId] = useState<string>("");
 
-  // 📡 CONSULTA MESTRE: Puxa toda a árvore estrutural do banco de dados
+  // 📡 CONSULTA MESTRE ATUALIZADA: Puxa toda a árvore estrutural + operadores oficiais da banca
   const estruturaQuery = useQuery({
-    queryKey: ["duque-estrutura-recolhes"],
+    queryKey: ["duque-estrutura-recolhes-v2"],
     queryFn: async () => {
-      const [r, l, t] = await Promise.all([
+      const [r, l, t, p] = await Promise.all([
         supabase.from("recolhes").select("*").order("name"),
         supabase.from("linhas").select("*, recolhes(name)"),
         supabase.from("terminals").select("*, linhas(name, recolhe_id)").order("code"),
+        supabase.from("profiles").select("id, username, full_name").eq("role", "CAMBISTA"), // Ajuste para o nome da sua tabela de perfis se for diferente
       ]);
 
       return {
         recolhes: r.data ?? [],
         linhas: l.data ?? [],
-        terminals: t.data ?? []
+        terminals: t.data ?? [],
+        operadores: p.data ?? []
       };
     }
   });
@@ -228,14 +230,17 @@ function RecolhesLinhasPage() {
             </h4>
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-muted-foreground uppercase">Nome do Cambista</label>
-                <input
-                  type="text"
-                  placeholder="Ex: cambista01"
-                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
+                <label className="text-[11px] font-bold text-muted-foreground uppercase">Selecionar Cambista Oficial</label>
+                <select
+                  className="w-full h-9 px-2 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
                   value={cambistaNome}
                   onChange={(e) => setCambistaNome(e.target.value)}
-                />
+                >
+                  <option value="">-- Escolha o Operador de Rua --</option>
+                  {(data?.operadores ?? []).map((op: any) => (
+                    <option key={op.id} value={op.username}>{op.full_name || op.username}</option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
