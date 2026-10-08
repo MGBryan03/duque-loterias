@@ -12,6 +12,7 @@ import {
   Trophy,
   TrendingUp,
   BarChart3,
+  Wallet,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ const NAV = [
   { to: "/audit", label: "Auditoria", Icon: FileSearch },
   { to: "/dashboard-stats", label: "Financeiro", Icon: TrendingUp },
   { to: "/financeiro-historico", label: "Histórico de Ganhos", Icon: BarChart3 },
+  { to: "/fechamento-caixa", label: "Fechamento Caixa", Icon: Wallet },
   { to: "/settings", label: "Configurações", Icon: Settings },
 ] as const;
 
