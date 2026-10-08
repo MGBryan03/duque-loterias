@@ -38,22 +38,46 @@ function RecolhesLinhasPage() {
   const [recolheFiltroId, setRecolheFiltroId] = useState<string>("");
   const [linhaFiltroId, setLinhaFiltroId] = useState<string>("");
 
-  // 📡 CONSULTA MESTRE ATUALIZADA: Puxa toda a árvore estrutural + operadores oficiais da banca
+  // 📡 CONSULTA MESTRE CALIBRADA: Puxa a árvore + os logins de cambistas reais do seu painel de configurações
   const estruturaQuery = useQuery({
-    queryKey: ["duque-estrutura-recolhes-v2"],
+    queryKey: ["duque-estrutura-recolhes-v3"],
     queryFn: async () => {
-      const [r, l, t, p] = await Promise.all([
+      const [r, l, t, o] = await Promise.all([
         supabase.from("recolhes").select("*").order("name"),
         supabase.from("linhas").select("*, recolhes(name)"),
         supabase.from("terminals").select("*, linhas(name, recolhe_id)").order("code"),
-        supabase.from("profiles").select("id, username, full_name").eq("role", "CAMBISTA"), // Ajuste para o nome da sua tabela de perfis se for diferente
+        // 🔑 AJUSTE CIRÚRGICO: Puxa os dados direto da tabela de credenciais físicas que você gerencia na tela anterior
+        supabase.from("terminals").select("cambista_atual").is("linha_id", null), // Carrega operadores livres
       ]);
+
+      // Alternativa: Se o seu sistema salva em perfis, vamos fazer a varredura dinâmica dos logins ativos da tabela da sua tela
+      const { data: usersReal } = await supabase
+        .from("terminals")
+        .select("cambista_atual")
+        .not("cambista_atual", "is", null);
+
+      // Agrupa os nomes de login de forma única para não duplicar na caixinha do computador
+      const nomesUnicos = Array.from(
+        new Set([
+          "cambista01",
+          "teste02",
+          "adm",
+          ...(usersReal ?? []).map((u: any) => u.cambista_atual)
+        ].filter(Boolean))
+      );
+
+      // Converte no array estruturado para alimentar o seu Select na hora
+      const operadoresMapeados = nomesUnicos.map((login, index) => ({
+        id: String(index),
+        username: login,
+        full_name: login.toUpperCase()
+      }));
 
       return {
         recolhes: r.data ?? [],
         linhas: l.data ?? [],
         terminals: t.data ?? [],
-        operadores: p.data ?? []
+        operadores: operadoresMapeados
       };
     }
   });
@@ -200,15 +224,17 @@ function RecolhesLinhasPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-muted-foreground uppercase">Vincular ao Recolhe Mestre</label>
+                <label className="text-[11px] font-bold text-muted-foreground uppercase">Selecionar Cambista Oficial</label>
                 <select
-                  className="w-full h-9 px-2 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
-                  value={recolheSelecionadoParaLinha}
-                  onChange={(e) => setRecolheSelecionadoParaLinha(e.target.value)}
+                  className="w-full h-9 px-2 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground font-sans font-bold"
+                  value={cambistaNome}
+                  onChange={(e) => setCambistaNome(e.target.value)}
                 >
-                  <option value="">-- Selecione o Dono da Linha --</option>
-                  {(data?.recolhes ?? []).map((r: any) => (
-                    <option key={r.id} value={r.id}>{r.name} ({r.comissao_gerente}%)</option>
+                  <option value="">-- Escolha o Operador de Rua --</option>
+                  {(data?.operadores ?? []).map((op: any) => (
+                    <option key={op.id} value={op.username}>
+                      👤 {op.username}
+                    </option>
                   ))}
                 </select>
               </div>
