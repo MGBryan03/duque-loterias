@@ -23,23 +23,29 @@ function FechamentoCaixaPage() {
   const [buscaCambista, setBuscaCambista] = useState("");
   const [filtroDias, setFiltroDias] = useState<number>(0); // 0 = Hoje, 7 = Semana, 30 = Mês
 
-  // 📊 CONSULTA FINANCEIRA: Varre os bilhetes agrupando as comissões por operador de rua
+  // 📊 CONSULTA FINANCEIRA EVOLUÍDA: Agrupa o fechamento por Recolhes, Linhas e Cambistas
   const fechamentoQuery = useQuery({
-    queryKey: ["banca-fechamento-caixa", filtroDias],
-    refetchInterval: 15000, // Atualiza o caixa a cada 15 segundos sozinho
+    queryKey: ["banca-fechamento-caixa-hierarquico", filtroDias],
+    refetchInterval: 12000, // Atualiza a cada 12 segundos
     queryFn: async () => {
-      let dataLimite = new Date();
+      let dataInicio = new Date();
       dataInicio.setHours(0, 0, 0, 0);
       if (filtroDias > 0) {
         dataInicio.setDate(dataInicio.getDate() - filtroDias);
       }
 
-      // Puxa as pules vendidas no intervalo escolhido
-      const { data: tickets, error } = await supabase
+      // Puxa bilhetes com as amarrações do terminal, linha e recolhe
+      const { data: tickets, error: errTk } = await supabase
         .from("tickets")
-        .select("amount, commission_amount, net_amount, prize_won, cambista_usuario");
+        .select("amount, commission_amount, net_amount, prize_won, cambista_usuario, terminal_id")
+        .gte("created_at", dataInicio.toISOString());
+      if (errTk) throw errTk;
 
-      if (error) throw error;
+      // Puxa as máquinas para saber a qual linha e recolhe elas pertencem atualmente
+      const { data: terminals, error: errTerm } = await supabase
+        .from("terminals")
+        .select("id, code, linha_id, linhas(name, recolhe_id, recolhes(name))");
+      if (errTerm) throw errTerm;
 
       const agrupado: Record<string, any> = {};
       let totalGeralBruto = 0;
@@ -47,20 +53,45 @@ function FechamentoCaixaPage() {
       let totalGeralPremios = 0;
 
       (tickets ?? []).forEach((t: any) => {
-        // Trata operadoras sem usuário preenchido como "Terminal POS"
-        const usuario = t.cambista_usuario || "Terminal POS";
         const bruto = Number(t.amount || 0);
         const comissao = Number(t.commission_amount || 0);
         const premio = Number(t.prize_won || 0);
-        const liquido = Number(t.net_amount || 0);
 
         totalGeralBruto += bruto;
         totalGeralComissoes += comissao;
         totalGeralPremios += premio;
 
-        if (!agrupado[usuario]) {
-          agrupado[usuario] = {
-            usuario,
+        // Encontra o mapa de gerência da máquina que bateu essa pule
+        const termInfo = (terminals ?? []).find(m => m.id === t.terminal_id);
+        const nomeRecolhe = termInfo?.linhas?.recolhes?.name || "Gerência Avulsa / Sem Recolhe";
+        const nomeLinha = termInfo?.linhas?.name || "Ponto Avulso";
+        const cambista = t.cambista_usuario || "Terminal POS";
+
+        if (!agrupado[nomeRecolhe]) {
+          agrupado[nomeRecolhe] = {
+            recolheNome: nomeRecolhe,
+            vendasBrutas: 0,
+            comissoesAcumuladas: 0,
+            premiosPagos: 0,
+            saldoCaixaBanca: 0,
+            linhas: {}
+          };
+        }
+
+        if (!agrupado[nomeRecolhe].linhas[nomeLinha]) {
+          agrupado[nomeRecolhe].linhas[nomeLinha] = {
+            linhaNome: nomeLinha,
+            vendasBrutas: 0,
+            comissoesAcumuladas: 0,
+            premiosPagos: 0,
+            saldoCaixaBanca: 0,
+            cambistas: {}
+          };
+        }
+
+        if (!agrupado[nomeRecolhe].linhas[nomeLinha].cambistas[cambista]) {
+          agrupado[nomeRecolhe].linhas[nomeLinha].cambistas[cambista] = {
+            usuario: cambista,
             vendasBrutas: 0,
             comissoesAcumuladas: 0,
             premiosPagos: 0,
@@ -69,25 +100,28 @@ function FechamentoCaixaPage() {
           };
         }
 
-        agrupado[usuario].vendasBrutas += bruto;
-        agrupado[usuario].comissoesAcumuladas += comissao;
-        agrupado[usuario].premiosPagos += premio;
-        // O que o cambista deve entregar = Venda Bruta - Comissão - Prêmios que ele já pagou na rua
-        agrupado[usuario].saldoCaixaBanca += (bruto - comissao - premio);
-        agrupado[usuario].totalPules++;
+        // Soma os valores nas três camadas (Recolhe -> Linha -> Cambista)
+        const alvos = [
+          agrupado[nomeRecolhe],
+          agrupado[nomeRecolhe].linhas[nomeLinha],
+          agrupado[nomeRecolhe].linhas[nomeLinha].cambistas[cambista]
+        ];
+
+        alvos.forEach((alvo) => {
+          alvo.vendasBrutas += bruto;
+          alvo.comissoesAcumuladas += comissao;
+          alvo.premiosPagos += premio;
+          alvo.saldoCaixaBanca += (bruto - comissao - premio);
+        });
+
+        agrupado[nomeRecolhe].linhas[nomeLinha].cambistas[cambista].totalPules++;
       });
 
-      const listaCambistas = Object.values(agrupado);
       const totalGeralLiquido = totalGeralBruto - totalGeralComissoes - totalGeralPremios;
 
       return {
-        listaCambistas,
-        resumoGeral: {
-          bruto: totalGeralBruto,
-          comissoes: totalGeralComissoes,
-          premios: totalGeralPremios,
-          liquido: totalGeralLiquido
-        }
+        estruturaRecolhes: Object.values(agrupado),
+        resumoGeral: { bruto: 0, comissoes: 0, premios: 0, liquido: totalGeralLiquido }
       };
     }
   });
@@ -213,22 +247,21 @@ function FechamentoCaixaPage() {
           </div>
 
         </div>
-        {/* 📋 LISTAGEM E DETALHAMENTO DE CONTAS POR CAMBISTA ATIVO */}
-        <div className="p-5 bg-card border rounded-xl shadow-sm space-y-4">
+        {/* 📋 LISTAGEM EVOLUÍDA: ACERTO DE CONTAS ORGANIZADO POR RECOLHE, LINHA E CAMBISTA */}
+        <div className="p-5 bg-card border rounded-xl shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-3">
             <div className="flex items-center gap-1.5">
               <Users className="size-4 text-primary" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Prestação de Contas Individual por Ponto de Rua
+                Prestação de Contas Hierárquica (Recolhes & Linhas Duque Loterias)
               </h3>
             </div>
             
-            {/* INPUT DE BUSCA INTERATIVA POR NOME DO CAMBISTA */}
             <div className="relative w-full sm:w-64">
               <Search className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Pesquisar cambista..."
+                placeholder="Filtrar por gerente / recolhe..."
                 className="w-full h-8 pl-9 pr-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 font-sans"
                 value={buscaCambista}
                 onChange={(e) => setBuscaCambista(e.target.value)}
@@ -236,55 +269,89 @@ function FechamentoCaixaPage() {
             </div>
           </div>
 
-          {/* TABELA CONTÁBIL EXPANDIDA PARA MONITOR (DESKTOP) */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="text-[10px] uppercase font-bold text-muted-foreground border-b border-border pb-2 bg-muted/20">
-                  <th className="p-3">Operador / Cambista</th>
-                  <th className="p-3 text-center">Volumetria</th>
-                  <th className="p-3 text-right">Venda Bruta</th>
-                  <th className="p-3 text-right">Comissão (Rua)</th>
-                  <th className="p-3 text-right">Prêmios Pagos</th>
-                  <th className="p-3 text-right">Líquido a Entregar</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40 font-mono">
-                {cambistasFiltrados.map((cambista: any, index: number) => (
-                  <tr key={index} className="hover:bg-muted/30 transition-colors">
-                    <td className="p-3 font-sans font-bold text-primary flex items-center gap-2">
-                      👤 {cambista.usuario}
-                    </td>
-                    <td className="p-3 text-center font-bold text-foreground/80">
-                      {cambista.totalPules} pules
-                    </td>
-                    <td className="p-3 text-right text-blue-500 font-bold">
-                      {formatarReal(cambista.vendasBrutas)}
-                    </td>
-                    <td className="p-3 text-right text-purple-400 font-bold">
-                      {formatarReal(cambista.comissoesAcumuladas)}
-                    </td>
-                    <td className="p-3 text-right text-orange-400 font-bold">
-                      {formatarReal(cambista.premiosPagos)}
-                    </td>
-                    <td className={`p-3 text-right font-black text-sm ${
-                      cambista.saldoCaixaBanca >= 0 ? "text-emerald-400" : "text-rose-400"
-                    }`}>
-                      {formatarReal(cambista.saldoCaixaBanca)}
-                    </td>
-                  </tr>
-                ))}
+          {/* LAÇO MESTRE: MAPEIA CADA RECOLHE CADASTRADO NO BANCO */}
+          {(res.estruturaRecolhes ?? [])
+            .filter((rec: any) => rec.recolheNome.toLowerCase().includes(buscaCambista.toLowerCase()))
+            .map((rec: any, idxRec: number) => (
+              <div key={idxRec} className="border border-border/60 rounded-xl overflow-hidden bg-muted/5 space-y-2 p-1">
+                
+                {/* 👑 CABEÇALHO DO RECOLHE (GERENTE MASTER) */}
+                <div className="bg-primary/5 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/40">
+                  <span className="font-sans font-black text-sm text-primary uppercase tracking-wide">
+                    🏢 {rec.recolheNome}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
+                    <div><span className="text-muted-foreground">Venda Total:</span> <span className="font-bold text-blue-500">{formatarReal(rec.vendasBrutas)}</span></div>
+                    <div><span className="text-muted-foreground">Prêmios:</span> <span className="font-bold text-orange-400">{formatarReal(rec.premiosPagos)}</span></div>
+                    <div><span className="text-muted-foreground">Líquido Caixa:</span> <span className={cn("font-black", rec.saldoCaixaBanca >= 0 ? "text-emerald-400" : "text-rose-400")}>{formatarReal(rec.saldoCaixaBanca)}</span></div>
+                  </div>
+                </div>
 
-                {cambistasFiltrados.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground italic font-sans">
-                      Nenhuma movimentação contábil registrada no período selecionado...
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                {/* 📍 SUB-LAÇO: MAPEIA AS LINHAS DAQUELE RECOLHE */}
+                {Object.values(rec.linhas ?? {}).map((linha: any, idxLinha: number) => (
+                  <div key={idxLinha} className="mx-2 my-2 bg-background border border-border/40 rounded-lg overflow-hidden shadow-sm">
+                    
+                    {/* Linha Divisória de Identificação da Linha Física */}
+                    <div className="bg-muted/30 px-3 py-1.5 flex items-center justify-between border-b border-border/20">
+                      <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                        📍 {linha.linhaNome}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-foreground/80">
+                        Subtotal Linha: <span className="text-emerald-500">{formatarReal(linha.saldoCaixaBanca)}</span>
+                      </span>
+                    </div>
+
+                    {/* 👤 TABELA DETALHADA DOS CAMBISTAS PERTENCENTES A ESTA LINHA */}
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead>
+                        <tr className="text-[10px] uppercase font-bold text-muted-foreground/80 border-b border-border/20 bg-muted/5 font-sans">
+                          <th className="p-2.5 pl-4">Cambista / Máquina</th>
+                          <th className="p-2.5 text-center">Pules</th>
+                          <th className="p-2.5 text-right">Venda Bruta</th>
+                          <th className="p-2.5 text-right">Comissão</th>
+                          <th className="p-2.5 text-right">Prêmios</th>
+                          <th className="p-2.5 text-right pr-4">A Receber</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/20 font-mono">
+                        {Object.values(linha.cambistas ?? {}).map((cambista: any, idxCam: number) => (
+                          <tr key={idxCam} className="hover:bg-muted/10 transition-colors">
+                            <td className="p-2.5 pl-4 font-sans font-bold text-foreground/90">
+                              👤 {cambista.usuario}
+                            </td>
+                            <td className="p-2.5 text-center text-muted-foreground font-semibold">
+                              {cambista.totalPules}
+                            </td>
+                            <td className="p-2.5 text-right text-blue-500 font-medium">
+                              {formatarReal(cambista.vendasBrutas)}
+                            </td>
+                            <td className="p-2.5 text-right text-purple-400 font-medium">
+                              {formatarReal(cambista.comissoesAcumuladas)}
+                            </td>
+                            <td className="p-2.5 text-right text-orange-400 font-medium">
+                              {formatarReal(cambista.premiosPagos)}
+                            </td>
+                            <td className={`p-2.5 text-right pr-4 font-black ${
+                              cambista.saldoCaixaBanca >= 0 ? "text-emerald-400" : "text-rose-400"
+                            }`}>
+                              {formatarReal(cambista.saldoCaixaBanca)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+
+                  </div>
+                ))}
+              </div>
+            ))}
+
+          {/* SE NÃO HOUVER APURAÇÕES NO PERÍODO */}
+          {(res.estruturaRecolhes ?? []).length === 0 && (
+            <div className="py-8 text-center text-xs text-muted-foreground italic font-sans border border-dashed rounded-xl">
+              Nenhuma movimentação contábil registrada no período selecionado para esta árvore de gerência...
+            </div>
+          )}
         </div>
 
       </div>
