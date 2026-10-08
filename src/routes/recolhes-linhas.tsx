@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
-import { Network, Plus, ShieldAlert, Smartphone, UserPlus, Users, Layers, RefreshCw } from "lucide-react";
+import { Network, Plus, Smartphone, UserPlus, Users, Layers, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/recolhes-linhas")({
@@ -15,6 +15,10 @@ export const Route = createFileRoute("/recolhes-linhas")({
   }),
   component: RecolhesLinhasPage,
 });
+
+function cn(...classes: any[]) {
+  return classes.filter(Boolean).join(" ");
+}
 
 function RecolhesLinhasPage() {
   const qc = useQueryClient();
@@ -29,6 +33,10 @@ function RecolhesLinhasPage() {
   const [terminalParaVincular, setTerminalParaVincular] = useState("");
   const [linhaSelecionadaParaTerminal, setLinhaSelecionadaParaTerminal] = useState("");
   const [cambistaNome, setCambistaNome] = useState("");
+
+  // Estados dos filtros em cascata interativos
+  const [recolheFiltroId, setRecolheFiltroId] = useState<string>("");
+  const [linhaFiltroId, setLinhaFiltroId] = useState<string>("");
 
   // 📡 CONSULTA MESTRE: Puxa toda a árvore estrutural do banco de dados
   const estruturaQuery = useQuery({
@@ -48,7 +56,7 @@ function RecolhesLinhasPage() {
     }
   });
 
-  // 🛠️ MUTATION 1: Cadastrar novo Recolhe (Gerente Master)
+  // 🛠️ MUTATION 1: Cadastrar novo Recolhe
   const cadastrarRecolhe = useMutation({
     mutationFn: async () => {
       if (!novoRecolhe.trim()) throw new Error("Informe o nome do Recolhe");
@@ -65,10 +73,10 @@ function RecolhesLinhasPage() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // 🛠️ MUTATION 2: Cadastrar nova Linha de Recolhimento amarrada a um Gerente
+  // 🛠️ MUTATION 2: Cadastrar nova Linha
   const cadastrarLinha = useMutation({
     mutationFn: async () => {
-      if (!novaLinha.trim() || !recolheSelecionadoParaLinha) throw new Error("Preencha o nome da linha e selecione o Recolhe mestre");
+      if (!novaLinha.trim() || !recolheSelecionadoParaLinha) throw new Error("Preencha o nome da linha e selecione o Recolhe");
       const { error } = await supabase
         .from("linhas")
         .insert({ name: novaLinha.trim(), recolhe_id: recolheSelecionadoParaLinha });
@@ -82,11 +90,11 @@ function RecolhesLinhasPage() {
     onError: (e: any) => toast.error(e.message),
   });
 
-  // 🛠️ MUTATION 3: Vincular a Máquina e o Cambista a uma Linha específica
+  // 🛠️ MUTATION 3: Vincular Cambista e Máquina à Linha
   const vincularTerminalLinha = useMutation({
     mutationFn: async () => {
       if (!terminalParaVincular || !linhaSelecionadaParaTerminal || !cambistaNome.trim()) {
-        throw new Error("Selecione o terminal, a linha e digite o nome do cambista");
+        throw new Error("Selecione o terminal, a linha e o cambista");
       }
       const { error } = await supabase
         .from("terminals")
@@ -95,34 +103,14 @@ function RecolhesLinhasPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Cambista e Terminal vinculados à linha com sucesso!");
-      setCambistaNome(""); setTerminalParaVincular("");
+      toast.success("Cambista e Terminal alocados com sucesso!");
+      setCambistaNome(""); setTerminalParaVincular(""); setLinhaSelecionadaParaTerminal("");
       qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
 
   const { data, isLoading } = estruturaQuery;
-
-    // 🔍 ESTADOS ADICIONADOS: Controlam qual Recolhe e qual Linha estão selecionados para o filtro em cascata
-  const [recolheFiltroId, setRecolheFiltroId] = useState<string>("");
-  const [linhaFiltroId, setLinhaFiltroId] = useState<string>("");
-
-  // Filtra as linhas com base no Recolhe que o gerente clicou
-  const linhasFiltradasParaExibicao = (data?.linhas ?? []).filter(
-    (l: any) => l.recolhe_id === recolheFiltroId
-  );
-
-  // Filtra as máquinas com base na Linha selecionada em cascata
-  const terminaisFiltradosParaExibicao = (data?.terminals ?? []).filter((term: any) => {
-    if (!recolheFiltroId) return true; // Se não escolheu nada, mostra estoque livre
-    if (!linhaFiltroId) {
-      // Se escolheu o Recolhe mas não a Linha, mostra todas as máquinas daquele gerente
-      const linhasDoRecolheIds = linhasFiltradasParaExibicao.map((l: any) => l.id);
-      return linhasDoRecolheIds.includes(term.linha_id);
-    }
-    return term.linha_id === linhaFiltroId;
-  });
 
   if (isLoading || !data) {
     return (
@@ -135,6 +123,16 @@ function RecolhesLinhasPage() {
     );
   }
 
+  // Lógica de filtragem contábil dinâmica
+  const linhasFiltradasParaExibicao = data.linhas.filter((l: any) => l.recolhe_id === recolheFiltroId);
+  const terminaisFiltradosParaExibicao = data.terminals.filter((term: any) => {
+    if (!recolheFiltroId) return true;
+    if (!linhaFiltroId) {
+      const linhasDoRecolheIds = linhasFiltradasParaExibicao.map((l: any) => l.id);
+      return linhasDoRecolheIds.includes(term.linha_id);
+    }
+    return term.linha_id === linhaFiltroId;
+  });
   return (
     <AppShell
       title="Gerenciamento de Recolhes e Linhas"
@@ -145,8 +143,8 @@ function RecolhesLinhasPage() {
         {/* 🏢 GRID SUPERIOR DE FORMULÁRIOS ADMINISTRATIVOS */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           
-          {/* PAINEL 1: CADASTRO DE RECOLHE (GERENTE MASTER) */}
-          <div className="panel p-5 bg-card border rounded-xl space-y-4 shadow-sm">
+          {/* PAINEL 1: CADASTRO DE RECOLHE */}
+          <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <Users className="size-4" /> 1. Cadastrar Novo Recolhe
             </h4>
@@ -156,7 +154,7 @@ function RecolhesLinhasPage() {
                 <input
                   type="text"
                   placeholder="Ex: Roberto do Centro"
-                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50"
+                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
                   value={novoRecolhe}
                   onChange={(e) => setNovoRecolhe(e.target.value)}
                 />
@@ -167,14 +165,14 @@ function RecolhesLinhasPage() {
                   type="number"
                   placeholder="5.00"
                   step="0.01"
-                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 font-mono"
+                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 font-mono text-foreground"
                   value={comissaoGerente}
                   onChange={(e) => setComissaoGerente(e.target.value)}
                 />
               </div>
               <button
                 type="button"
-                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2"
+                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2 disabled:opacity-50"
                 disabled={cadastrarRecolhe.isPending || !novoRecolhe.trim()}
                 onClick={() => cadastrarRecolhe.mutate()}
               >
@@ -184,7 +182,7 @@ function RecolhesLinhasPage() {
           </div>
 
           {/* PAINEL 2: CADASTRO DE LINHA OPERACIONAL */}
-          <div className="panel p-5 bg-card border rounded-xl space-y-4 shadow-sm">
+          <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <Layers className="size-4" /> 2. Abrir Nova Linha de Rua
             </h4>
@@ -194,7 +192,7 @@ function RecolhesLinhasPage() {
                 <input
                   type="text"
                   placeholder="Ex: Linha da Baixa da Feira"
-                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50"
+                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
                   value={novaLinha}
                   onChange={(e) => setNovaLinha(e.target.value)}
                 />
@@ -202,19 +200,19 @@ function RecolhesLinhasPage() {
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-muted-foreground uppercase">Vincular ao Recolhe Mestre</label>
                 <select
-                  className="w-full h-9 px-2 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50"
+                  className="w-full h-9 px-2 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
                   value={recolheSelecionadoParaLinha}
                   onChange={(e) => setRecolheSelecionadoParaLinha(e.target.value)}
                 >
                   <option value="">-- Selecione o Dono da Linha --</option>
-                  {data.recolhes.map((r: any) => (
+                  {(data?.recolhes ?? []).map((r: any) => (
                     <option key={r.id} value={r.id}>{r.name} ({r.comissao_gerente}%)</option>
                   ))}
                 </select>
               </div>
               <button
                 type="button"
-                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2"
+                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2 disabled:opacity-50"
                 disabled={cadastrarLinha.isPending || !novaLinha.trim() || !recolheSelecionadoParaLinha}
                 onClick={() => cadastrarLinha.mutate()}
               >
@@ -224,7 +222,7 @@ function RecolhesLinhasPage() {
           </div>
 
           {/* PAINEL 3: VINCULAR CAMBISTA E MÁQUINA À LINHA */}
-          <div className="panel p-5 bg-card border rounded-xl space-y-4 shadow-sm">
+          <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <UserPlus className="size-4" /> 3. Alocar Cambista e Terminal
             </h4>
@@ -234,7 +232,7 @@ function RecolhesLinhasPage() {
                 <input
                   type="text"
                   placeholder="Ex: cambista01"
-                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50"
+                  className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
                   value={cambistaNome}
                   onChange={(e) => setCambistaNome(e.target.value)}
                 />
@@ -243,12 +241,12 @@ function RecolhesLinhasPage() {
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-muted-foreground uppercase">Aparelho POS</label>
                   <select
-                    className="w-full h-9 px-1 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 font-mono"
+                    className="w-full h-9 px-1 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 font-mono text-foreground"
                     value={terminalParaVincular}
                     onChange={(e) => setTerminalParaVincular(e.target.value)}
                   >
                     <option value="">-- Terminal --</option>
-                    {data.terminals.map((t: any) => (
+                    {(data?.terminals ?? []).map((t: any) => (
                       <option key={t.id} value={t.id}>{t.code}</option>
                     ))}
                   </select>
@@ -256,20 +254,20 @@ function RecolhesLinhasPage() {
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-muted-foreground uppercase">Destino da Linha</label>
                   <select
-                    className="w-full h-9 px-1 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50"
+                    className="w-full h-9 px-1 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
                     value={linhaSelecionadaParaTerminal}
-                    onChange={(e) => setLineSelecionadaParaTerminal ? setLinhaSelecionadaParaTerminal(e.target.value) : setLinhaSelecionadaParaTerminal(e.target.value)}
+                    onChange={(e) => setLinhaSelecionadaParaTerminal(e.target.value)}
                   >
                     <option value="">-- Alocar na Linha --</option>
-                    {data.linhas.map((l: any) => (
+                    {(data?.linhas ?? []).map((l: any) => (
                       <option key={l.id} value={l.id}>{l.name} ({l.recolhes?.name})</option>
-                  ))}
+                    ))}
                   </select>
                 </div>
               </div>
               <button
                 type="button"
-                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2"
+                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2 disabled:opacity-50"
                 disabled={vincularTerminalLinha.isPending || !terminalParaVincular || !linhaSelecionadaParaTerminal || !cambistaNome.trim()}
                 onClick={() => vincularTerminalLinha.mutate()}
               >
@@ -314,7 +312,7 @@ function RecolhesLinhasPage() {
               >
                 📦 Estoque Geral
               </button>
-              {(data.recolhes ?? []).map((rec: any) => (
+              {(data?.recolhes ?? []).map((rec: any) => (
                 <button
                   key={rec.id}
                   type="button"
@@ -371,7 +369,6 @@ function RecolhesLinhasPage() {
               </div>
             </div>
           )}
-
           {/* 📊 CAMADA 3: TABELA FILTRADA DE HARDWARE, CAMBISTAS E STATUS */}
           <div className="overflow-x-auto pt-2">
             <div className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider pb-1.5 pl-1">
@@ -388,8 +385,8 @@ function RecolhesLinhasPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40 font-mono">
-                {terminaisFiltradosParaExibicao.map((term: any) => {
-                  const linhaObjeto = (data.linhas ?? []).find((l: any) => l.id === term.linha_id);
+                {(terminaisFiltradosParaExibicao ?? []).map((term: any) => {
+                  const linhaObjeto = (data?.linhas ?? []).find((l: any) => l.id === term.linha_id);
                   const nomeRecolhe = linhaObjeto?.recolhes?.name || "❌ ESTOQUE GERAL";
                   const nomeLinha = linhaObjeto?.name || "⚠️ SEM LINHA (AVULSA)";
 
