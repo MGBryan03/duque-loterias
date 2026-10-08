@@ -16,6 +16,7 @@ import { Route as DashboardStatsRouteImport } from './routes/dashboard-stats'
 import { Route as FechamentoCaixaRouteImport } from './routes/fechamento-caixa'
 import { Route as FinanceiroHistoricoRouteImport } from './routes/financeiro-historico'
 import { Route as PdvRouteImport } from './routes/pdv'
+import { Route as RecolhesLinhasRouteImport } from './routes/recolhes-linhas'
 import { Route as ResultsRouteImport } from './routes/results'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TerminalsRouteImport } from './routes/terminals'
@@ -57,6 +58,11 @@ const FinanceiroHistoricoRoute = FinanceiroHistoricoRouteImport.update({
 const PdvRoute = PdvRouteImport.update({
   id: '/pdv',
   path: '/pdv',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecolhesLinhasRoute = RecolhesLinhasRouteImport.update({
+  id: '/recolhes-linhas',
+  path: '/recolhes-linhas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResultsRoute = ResultsRouteImport.update({
@@ -103,6 +109,7 @@ export interface FileRoutesByFullPath {
   '/fechamento-caixa': typeof FechamentoCaixaRoute
   '/financeiro-historico': typeof FinanceiroHistoricoRoute
   '/pdv': typeof PdvRoute
+  '/recolhes-linhas': typeof RecolhesLinhasRoute
   '/results': typeof ResultsRoute
   '/settings': typeof SettingsRoute
   '/terminals': typeof TerminalsRoute
@@ -119,6 +126,7 @@ export interface FileRoutesByTo {
   '/fechamento-caixa': typeof FechamentoCaixaRoute
   '/financeiro-historico': typeof FinanceiroHistoricoRoute
   '/pdv': typeof PdvRoute
+  '/recolhes-linhas': typeof RecolhesLinhasRoute
   '/results': typeof ResultsRoute
   '/settings': typeof SettingsRoute
   '/terminals': typeof TerminalsRoute
@@ -136,6 +144,7 @@ export interface FileRoutesById {
   '/fechamento-caixa': typeof FechamentoCaixaRoute
   '/financeiro-historico': typeof FinanceiroHistoricoRoute
   '/pdv': typeof PdvRoute
+  '/recolhes-linhas': typeof RecolhesLinhasRoute
   '/results': typeof ResultsRoute
   '/settings': typeof SettingsRoute
   '/terminals': typeof TerminalsRoute
@@ -154,6 +163,7 @@ export interface FileRouteTypes {
     | '/fechamento-caixa'
     | '/financeiro-historico'
     | '/pdv'
+    | '/recolhes-linhas'
     | '/results'
     | '/settings'
     | '/terminals'
@@ -170,6 +180,7 @@ export interface FileRouteTypes {
     | '/fechamento-caixa'
     | '/financeiro-historico'
     | '/pdv'
+    | '/recolhes-linhas'
     | '/results'
     | '/settings'
     | '/terminals'
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/fechamento-caixa'
     | '/financeiro-historico'
     | '/pdv'
+    | '/recolhes-linhas'
     | '/results'
     | '/settings'
     | '/terminals'
@@ -203,6 +215,7 @@ export interface RootRouteChildren {
   FechamentoCaixaRoute: typeof FechamentoCaixaRoute
   FinanceiroHistoricoRoute: typeof FinanceiroHistoricoRoute
   PdvRoute: typeof PdvRoute
+  RecolhesLinhasRoute: typeof RecolhesLinhasRoute
   ResultsRoute: typeof ResultsRoute
   SettingsRoute: typeof SettingsRoute
   TerminalsRoute: typeof TerminalsRoute
@@ -261,6 +274,13 @@ declare module '@tanstack/react-router' {
       path: '/pdv'
       fullPath: '/pdv'
       preLoaderRoute: typeof PdvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recolhes-linhas': {
+      id: '/recolhes-linhas'
+      path: '/recolhes-linhas'
+      fullPath: '/recolhes-linhas'
+      preLoaderRoute: typeof RecolhesLinhasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/results': {
@@ -323,6 +343,7 @@ const rootRouteChildren: RootRouteChildren = {
   FechamentoCaixaRoute: FechamentoCaixaRoute,
   FinanceiroHistoricoRoute: FinanceiroHistoricoRoute,
   PdvRoute: PdvRoute,
+  RecolhesLinhasRoute: RecolhesLinhasRoute,
   ResultsRoute: ResultsRoute,
   SettingsRoute: SettingsRoute,
   TerminalsRoute: TerminalsRoute,
