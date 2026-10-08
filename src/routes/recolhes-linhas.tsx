@@ -103,6 +103,27 @@ function RecolhesLinhasPage() {
   });
 
   const { data, isLoading } = estruturaQuery;
+
+    // 🔍 ESTADOS ADICIONADOS: Controlam qual Recolhe e qual Linha estão selecionados para o filtro em cascata
+  const [recolheFiltroId, setRecolheFiltroId] = useState<string>("");
+  const [linhaFiltroId, setLinhaFiltroId] = useState<string>("");
+
+  // Filtra as linhas com base no Recolhe que o gerente clicou
+  const linhasFiltradasParaExibicao = (data?.linhas ?? []).filter(
+    (l: any) => l.recolhe_id === recolheFiltroId
+  );
+
+  // Filtra as máquinas com base na Linha selecionada em cascata
+  const terminaisFiltradosParaExibicao = (data?.terminals ?? []).filter((term: any) => {
+    if (!recolheFiltroId) return true; // Se não escolheu nada, mostra estoque livre
+    if (!linhaFiltroId) {
+      // Se escolheu o Recolhe mas não a Linha, mostra todas as máquinas daquele gerente
+      const linhasDoRecolheIds = linhasFiltradasParaExibicao.map((l: any) => l.id);
+      return linhasDoRecolheIds.includes(term.linha_id);
+    }
+    return term.linha_id === linhaFiltroId;
+  });
+
   if (isLoading || !data) {
     return (
       <AppShell title="Sincronizando Linhas..." subtitle="Mapeando árvore de gerência dos pontos de rua...">
@@ -258,32 +279,119 @@ function RecolhesLinhasPage() {
           </div>
 
         </div>
-        {/* 📋 TABELA ÁRVORE: MAPEAMENTO GERAL DE LINHAS E RECOLHES ATIVOS */}
-        <div className="p-5 bg-card border rounded-xl shadow-sm space-y-4">
-          <div className="flex items-center gap-1.5 border-b border-border pb-3">
-            <Network className="size-4 text-primary" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Mapa de Distribuição de Hardware e Linhas Operacionais (Duque Loterias)
-            </h3>
+        {/* 📋 MAPA INTERATIVO: SISTEMA DE FILTROS EM CASCATA POR ABAS EXPANDIDAS */}
+        <div className="p-5 bg-card border rounded-xl shadow-sm space-y-5 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div className="flex items-center gap-1.5">
+              <Network className="size-4 text-primary" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Mapa de Distribuição de Hardware e Linhas Operacionais (Duque Loterias)
+              </h3>
+            </div>
+            <button
+              type="button"
+              className="text-[10px] font-bold uppercase text-primary hover:underline font-mono"
+              onClick={() => { setRecolheFiltroId(""); setLinhaFiltroId(""); }}
+            >
+              🔄 Limpar Filtros / Ver Tudo
+            </button>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* 🏢 CAMADA 1: SELETOR DE BOTÕES DE RECOLHES (GERENTES MASTERS) */}
+          <div className="space-y-1.5">
+            <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">
+              1. Escolha o Recolhe / Gerente Responsável:
+            </span>
+            <div className="flex flex-wrap gap-1.5 p-2 bg-muted/20 border border-border/40 rounded-lg">
+              <button
+                type="button"
+                className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${
+                  recolheFiltroId === "" 
+                    ? "bg-primary text-primary-foreground shadow-sm" 
+                    : "bg-background text-foreground hover:bg-muted/40"
+                }`}
+                onClick={() => { setRecolheFiltroId(""); setLinhaFiltroId(""); }}
+              >
+                📦 Estoque Geral
+              </button>
+              {(data.recolhes ?? []).map((rec: any) => (
+                <button
+                  key={rec.id}
+                  type="button"
+                  className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${
+                    recolheFiltroId === rec.id 
+                      ? "bg-indigo-600 text-white shadow-sm scale-[1.01]" 
+                      : "bg-background text-foreground hover:bg-muted/40"
+                  }`}
+                  onClick={() => { setRecolheFiltroId(rec.id); setLinhaFiltroId(""); }}
+                >
+                  🏢 {rec.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 📍 CAMADA 2: SELETOR DE ABAS DE LINHAS (SÓ APARECE SE TIVER RECOLHE ATIVO) */}
+          {recolheFiltroId && (
+            <div className="space-y-1.5 animate-in slide-in-from-top-1 duration-200">
+              <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider block">
+                2. Selecione a Linha Operacional deste Gerente:
+              </span>
+              <div className="flex flex-wrap gap-1.5 p-2 bg-indigo-500/5 border border-indigo-500/10 rounded-lg">
+                <button
+                  type="button"
+                  className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${
+                    linhaFiltroId === "" 
+                      ? "bg-neutral-800 text-white shadow-xs" 
+                      : "bg-background text-foreground hover:bg-muted/30"
+                  }`}
+                  onClick={() => setLinhaFiltroId("")}
+                >
+                  📍 Ver Todas as Linhas
+                </button>
+                {linhasFiltradasParaExibicao.map((linha: any) => (
+                  <button
+                    key={linha.id}
+                    type="button"
+                    className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${
+                      linhaFiltroId === linha.id 
+                        ? "bg-emerald-600 text-white shadow-xs scale-[1.01]" 
+                        : "bg-background text-foreground hover:bg-muted/30"
+                    }`}
+                    onClick={() => setLinhaFiltroId(linha.id)}
+                  >
+                    🚀 {linha.name}
+                  </button>
+                ))}
+                {linhasFiltradasParaExibicao.length === 0 && (
+                  <span className="text-xs text-muted-foreground italic p-1 font-sans">
+                    Nenhuma linha operacional aberta para este gerente ainda...
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 📊 CAMADA 3: TABELA FILTRADA DE HARDWARE, CAMBISTAS E STATUS */}
+          <div className="overflow-x-auto pt-2">
+            <div className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider pb-1.5 pl-1">
+              3. Terminais POS e Operadores Filtrados no Setor:
+            </div>
             <table className="w-full text-xs text-left border-collapse">
               <thead>
                 <tr className="text-[10px] uppercase font-bold text-muted-foreground border-b border-border pb-2 bg-muted/20">
-                  <th className="p-3">Recolhe Responsável</th>
-                  <th className="p-3">Linha Operacional</th>
+                  <th className="p-3">Recolhe Mestre</th>
+                  <th className="p-3">Linha / Rota</th>
                   <th className="p-3 font-mono">Cód. Terminal Físico</th>
                   <th className="p-3 font-sans">Operador / Cambista Alocado</th>
                   <th className="p-3 text-right">Status do Equipamento</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40 font-mono">
-                {data.terminals.map((term: any) => {
-                  // Decodifica a qual recolhe mestre essa máquina responde de forma indireta
-                  const linhaObjeto = data.linhas.find((l: any) => l.id === term.linha_id);
-                  const nomeRecolhe = linhaObjeto ? linhaObjeto.recolhes?.name : "❌ SEM RECOLHE MESTRE";
-                  const nomeLinha = linhaObjeto ? linhaObjeto.name : "⚠️ MÁQUINA AVULSA (SEM LINHA)";
+                {terminaisFiltradosParaExibicao.map((term: any) => {
+                  const linhaObjeto = (data.linhas ?? []).find((l: any) => l.id === term.linha_id);
+                  const nomeRecolhe = linhaObjeto?.recolhes?.name || "❌ ESTOQUE GERAL";
+                  const nomeLinha = linhaObjeto?.name || "⚠️ SEM LINHA (AVULSA)";
 
                   return (
                     <tr key={term.id} className="hover:bg-muted/30 transition-colors">
@@ -291,29 +399,29 @@ function RecolhesLinhasPage() {
                         {nomeRecolhe}
                       </td>
                       <td className="p-3 font-sans text-muted-foreground font-semibold">
-                        📍 {nomeLinha}
+                        {nomeLinha}
                       </td>
                       <td className="p-3 font-mono font-black text-indigo-600">
                         {term.code}
                       </td>
                       <td className="p-3 font-sans font-bold text-foreground">
-                        {term.cambista_atual ? `👤 ${term.cambista_atual}` : "👤 — AGUARDANDO —"}
+                        {term.cambista_atual ? `👤 ${term.cambista_atual}` : "👤 — DISPONÍVEL —"}
                       </td>
                       <td className="p-3 text-right">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-sans ${
-                          term.linha_id ? "bg-emerald-500/10 text-emerald-500" : "bg-amber-500/10 text-amber-500"
+                          term.linha_id ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20" : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
                         }`}>
-                          {term.linha_id ? "VINCULADO" : "LIVRE NO ESTOQUE"}
+                          {term.linha_id ? "OPERANDO RUA" : "LIVRE NO ESTOQUE"}
                         </span>
                       </td>
                     </tr>
                   );
                 })}
 
-                {data.terminals.length === 0 && (
+                {terminaisFiltradosParaExibicao.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground italic font-sans">
-                      Nenhuma máquina provisionada no servidor para exibição da árvore...
+                    <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground italic font-sans border border-dashed rounded-xl">
+                      Nenhum hardware ou cambista alocado neste filtro de setor...
                     </td>
                   </tr>
                 )}
