@@ -131,6 +131,58 @@ function FinanceiroHistoricoPage() {
   const h = historicoQuery.data || {
     valoresGrafico: Array(7).fill(0), maiorValorDia: 1, faturamentoTotal: 0, saídasPremios: 0, lucroLiquido: 0, totalApostas: 0, totalGanhas: 0, margemLucro: 0
   };
+
+    // 🤖 CONSULTA ADICIONADA: Busca todas as máquinas e calcula o faturamento individual de cada uma no período
+  const terminaisStatsQuery = useQuery({
+    queryKey: ["banca-historico-terminais", visao, deslocamento],
+    queryFn: async () => {
+      // 1. Puxa todos os terminais cadastrados no sistema
+      const { data: terminals, error: errT } = await supabase
+        .from("terminals")
+        .select("id, code, name, sdk_code");
+      if (errT) throw errT;
+
+      // 2. Puxa os bilhetes emitidos dentro do intervalo de tempo selecionado nas abas
+      const { data: tickets, error: errTk } = await supabase
+        .from("tickets")
+        .select("amount, prize_won, terminal_id, status")
+        .gte("created_at", datasIntervalo.inicio.toISOString())
+        .lte("created_at", datasIntervalo.fim.toISOString());
+      if (errTk) throw errTk;
+
+      // 3. Cruza os dados criando o balancete individual de cada máquina automaticamente
+      const resultadoMapeado = (terminals ?? []).map((term) => {
+        let faturamento = 0;
+        let premios = 0;
+        let vendasContador = 0;
+
+        (tickets ?? []).forEach((tick) => {
+          if (tick.terminal_id === term.id) {
+            faturamento += Number(tick.amount || 0);
+            premios += Number(tick.prize_won || 0);
+            vendasContador++;
+          }
+        });
+
+        return {
+          id: term.id,
+          code: term.code,
+          name: term.name || "Aparelho POS",
+          sdk: term.sdk_code || "MÁQUINA",
+          faturamento,
+          premios,
+          lucroLiquido: faturamento - premios,
+          totalVendas: vendasContador
+        };
+      });
+
+      // Ordena colocando as máquinas que mais faturaram no topo da lista
+      return resultadoMapeado.sort((a, b) => b.faturamento - a.faturamento);
+    }
+  });
+
+  const listaTerminais = terminaisStatsQuery.data || [];
+
   return (
     <AppShell 
       title="Histórico de Ganhos Acumulados" 
@@ -317,6 +369,77 @@ function FinanceiroHistoricoPage() {
               <span className="text-[10px] uppercase font-bold text-rose-500 block tracking-wider">Apostas Não Premiadas (Banca)</span>
               <p className="font-mono text-2xl font-black mt-1 text-rose-400">{h.totalApostas - h.totalGanhas} pules</p>
             </div>
+          </div>
+        </div>
+
+        {/* 🤖 PAINEL ADICIONADO: AUDITORIA E DESEMPENHO INDIVIDUAL POR MAQUINA (DESKTOP) */}
+        <div className="p-5 bg-card border rounded-xl shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border pb-2">
+            <div className="flex items-center gap-1.5">
+              <BarChart3 className="size-4 text-primary" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Desempenho e Produtividade por Máquina Ativa
+              </h3>
+            </div>
+            <span className="text-[10px] bg-muted px-2 py-0.5 rounded text-muted-foreground font-mono font-semibold">
+              {listaTerminais.length} Terminais Cadastrados
+            </span>
+          </div>
+
+          {/* GRID RESPONSIVO EXPANDIDO PARA COMPUTADOR */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {listaTerminais.map((term: any) => (
+              <div 
+                key={term.id} 
+                className={`p-4 rounded-xl border transition-all duration-200 hover:shadow-md ${
+                  term.lucroLiquido >= 0 ? "bg-muted/10 border-border/80" : "bg-rose-500/5 border-rose-500/20"
+                }`}
+              >
+                {/* Cabeçalho do Cartão da Máquina */}
+                <div className="flex items-start justify-between border-b border-border/40 pb-2 mb-3">
+                  <div>
+                    <h4 className="font-mono text-sm font-black text-primary tracking-wide">
+                      🤖 {term.code}
+                    </h4>
+                    <p className="text-[11px] text-muted-foreground font-sans mt-0.5">
+                      {term.name} · <span className="font-mono text-[10px] bg-muted px-1.5 py-0.2 rounded font-semibold text-foreground/80">{term.sdk}</span>
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground block">Volumetria</span>
+                    <span className="font-mono text-xs font-bold text-foreground/90">{term.totalVendas} pules</span>
+                  </div>
+                </div>
+
+                {/* Fluxo Financeiro Individual do Aparelho */}
+                <div className="space-y-1.5 text-xs font-mono">
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Entradas Brutas:</span>
+                    <span className="text-foreground font-bold">{formatarReal(term.faturamento)}</span>
+                  </div>
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Prêmios Pagos:</span>
+                    <span className="text-orange-400 font-bold">-{formatarReal(term.premios)}</span>
+                  </div>
+                  
+                  {/* Linha de Lucro Líquido Real Isolado da Máquina */}
+                  <div className="flex justify-between pt-1.5 border-t border-border/30 mt-1">
+                    <span className="font-sans font-bold text-[11px] text-foreground/80 uppercase">Lucro Líquido:</span>
+                    <span className={`font-black text-sm ${
+                      term.lucroLiquido >= 0 ? "text-emerald-400" : "text-rose-400"
+                    }`}>
+                      {formatarReal(term.lucroLiquido)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {listaTerminais.length === 0 && (
+              <div className="col-span-full py-8 text-center text-xs text-muted-foreground italic font-sans">
+                Nenhum terminal físico registrado no banco de dados para auditoria...
+              </div>
+            )}
           </div>
         </div>
 
