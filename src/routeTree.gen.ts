@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as DashboardStatsRouteImport } from './routes/dashboard-stats'
 import { Route as PdvRouteImport } from './routes/pdv'
 import { Route as ResultsRouteImport } from './routes/results'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -34,6 +35,11 @@ const AuditRoute = AuditRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardStatsRoute = DashboardStatsRouteImport.update({
+  id: '/dashboard-stats',
+  path: '/dashboard-stats',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PdvRoute = PdvRouteImport.update({
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
   '/auth': typeof AuthRoute
+  '/dashboard-stats': typeof DashboardStatsRoute
   '/pdv': typeof PdvRoute
   '/results': typeof ResultsRoute
   '/settings': typeof SettingsRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
   '/auth': typeof AuthRoute
+  '/dashboard-stats': typeof DashboardStatsRoute
   '/pdv': typeof PdvRoute
   '/results': typeof ResultsRoute
   '/settings': typeof SettingsRoute
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
   '/auth': typeof AuthRoute
+  '/dashboard-stats': typeof DashboardStatsRoute
   '/pdv': typeof PdvRoute
   '/results': typeof ResultsRoute
   '/settings': typeof SettingsRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/auth'
+    | '/dashboard-stats'
     | '/pdv'
     | '/results'
     | '/settings'
@@ -136,6 +146,7 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/auth'
+    | '/dashboard-stats'
     | '/pdv'
     | '/results'
     | '/settings'
@@ -149,6 +160,7 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/auth'
+    | '/dashboard-stats'
     | '/pdv'
     | '/results'
     | '/settings'
@@ -163,6 +175,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuditRoute: typeof AuditRoute
   AuthRoute: typeof AuthRoute
+  DashboardStatsRoute: typeof DashboardStatsRoute
   PdvRoute: typeof PdvRoute
   ResultsRoute: typeof ResultsRoute
   SettingsRoute: typeof SettingsRoute
@@ -194,6 +207,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard-stats': {
+      id: '/dashboard-stats'
+      path: '/dashboard-stats'
+      fullPath: '/dashboard-stats'
+      preLoaderRoute: typeof DashboardStatsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pdv': {
@@ -259,6 +279,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuditRoute: AuditRoute,
   AuthRoute: AuthRoute,
+  DashboardStatsRoute: DashboardStatsRoute,
   PdvRoute: PdvRoute,
   ResultsRoute: ResultsRoute,
   SettingsRoute: SettingsRoute,
