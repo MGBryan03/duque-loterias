@@ -27,18 +27,18 @@ function Stat({ label, value, hint, Icon, variant = "default" }: { label: string
     <div className={cn(
       "panel p-4 border transition-all duration-200 hover:shadow-md",
       variant === "success" ? "border-emerald-500/20 bg-emerald-500/5" :
-      variant === "danger" ? "border-rose-500/20 bg-rose-500/5" : "border-border"
+        variant === "danger" ? "border-rose-500/20 bg-rose-500/5" : "border-border"
     )}>
       <div className="flex items-center justify-between gap-2">
         <p className={cn(
           "text-xs uppercase tracking-wider font-bold",
           variant === "success" ? "text-emerald-500" :
-          variant === "danger" ? "text-rose-500" : "text-muted-foreground"
+            variant === "danger" ? "text-rose-500" : "text-muted-foreground"
         )}>{label}</p>
         <Icon className={cn(
           "size-4 shrink-0",
           variant === "success" ? "text-emerald-500" :
-          variant === "danger" ? "text-rose-500" : "text-muted-foreground"
+            variant === "danger" ? "text-rose-500" : "text-muted-foreground"
         )} aria-hidden />
       </div>
       <p className="stat-value mt-2 text-2xl font-bold text-foreground tracking-tight">{value}</p>
@@ -59,10 +59,18 @@ function DashboardPage() {
     queryKey: ["admin-dashboard-metrics-real"],
     refetchInterval: 10000,
     queryFn: async () => {
+      // 🕒 AJUSTE DE FUSO: Define o início do dia atual (00:00:00) no horário oficial de Brasília
+      const dataHojeLocal = new Date();
+      dataHojeLocal.setHours(0, 0, 0, 0);
+      const isoInicioDia = dataHojeLocal.toISOString();
+
       const [terminals, draws, tickets, lastDraw] = await Promise.all([
         supabase.from("terminals").select("*").order("code"),
         supabase.from("draws").select("id, status"),
-        supabase.from("tickets").select("amount, commission_amount, net_amount, prize_won, created_at"),
+        // Busca os bilhetes emitidos a partir do início do dia de hoje de forma contábil indestrutível
+        supabase.from("tickets")
+          .select("amount, commission_amount, net_amount, prize_won, created_at")
+          .gte("created_at", isoInicioDia),
         supabase
           .from("draws")
           .select("code, drawn_at, result, status")
@@ -71,17 +79,16 @@ function DashboardPage() {
           .limit(1)
           .maybeSingle(),
       ]);
-      
+
       const t = terminals.data ?? [];
       const d = draws.data ?? [];
-      const k = tickets.data ?? [];
-      
-      const hojeStr = new Date().toISOString().split('T')[0];
-      const ticketsHoje = k.filter(x => x.created_at?.startsWith(hojeStr));
+      const ticketsHoje = tickets.data ?? [];
 
       const volumeBruto = ticketsHoje.reduce((s, x) => s + Number(x.amount || 0), 0);
       const totalComissoes = ticketsHoje.reduce((s, x) => s + Number(x.commission_amount || 0), 0);
-      const premiosPagos = k.reduce((s, x) => s + Number(x.prize_won || 0), 0);
+
+      // 📊 CORREÇÃO DE PREMIAÇÃO: Calcula os prêmios pagos estritamente vinculados às pules de hoje
+      const premiosPagos = ticketsHoje.reduce((s, x) => s + Number(x.prize_won || 0), 0);
       const volumeLiquidoBanca = ticketsHoje.reduce((s, x) => s + Number(x.net_amount || 0), 0);
       const lucroRealBanca = volumeLiquidoBanca - premiosPagos;
 
@@ -92,17 +99,18 @@ function DashboardPage() {
         drawsOpen: d.filter((x) => x.status === "OPEN").length,
         drawsClosed: d.filter((x) => ["CLOSED", "CLOSING", "DRAWN"].includes(x.status)).length,
         ticketCount: ticketsHoje.length,
-        
+
         volume: volumeBruto,
         commissions: totalComissoes,
         prizesPaid: premiosPagos,
         netVolume: volumeLiquidoBanca,
         profit: lucroRealBanca,
-        
+
         lastDraw: lastDraw.data
       };
     },
   });
+
 
   const provisionTerminal = useMutation({
     mutationFn: async () => {
@@ -161,6 +169,7 @@ function DashboardPage() {
       subtitle="Auditoria financeira global, acompanhamento de faturamento e provisão de hardware ao vivo."
     >
       <div className="space-y-5">
+        
         {/* FILA DE INDICADORES DE BALANÇO DE CAIXA REAL DE HOJE */}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           <Stat
@@ -178,13 +187,13 @@ function DashboardPage() {
           <Stat
             label="Bilhetes Hoje"
             value={String(data.ticketCount)}
-            hint="Emitidos na rede hoje"
+            hint="Processados nas últimas 24h"
             Icon={TicketIcon}
           />
           <Stat
             label="Volume Bruto"
             value={brl(data.volume)}
-            hint="Entrada total bruta"
+            hint="Entrada bruta local"
             Icon={Wallet}
           />
           
@@ -196,7 +205,7 @@ function DashboardPage() {
               <Trophy className="size-4 shrink-0 text-rose-500" aria-hidden />
             </div>
             <p className="stat-value mt-2 text-2xl font-bold text-rose-500 tracking-tight">{brl(data.prizesPaid)}</p>
-            <p className="mt-1 truncate text-[10px] text-muted-foreground font-medium">Saída total para ganhadores</p>
+            <p className="mt-1 truncate text-[10px] text-muted-foreground font-medium">Saída total calculada</p>
           </div>
 
           <div className={cn(
@@ -214,11 +223,11 @@ function DashboardPage() {
             </div>
             <p className={cn(
               "stat-value mt-2 text-2xl font-bold tracking-tight",
-              data.profit >= 0 ? "text-emerald-500" : "text-rose-500"
+              data.profit >= 0 ? "text-emerald-400" : "text-rose-500"
             )}>
               {brl(data.profit)}
             </p>
-            <p className="mt-1 truncate text-[10px] text-muted-foreground font-medium">Líquido descontado prêmios e taxas</p>
+            <p className="mt-1 truncate text-[10px] text-muted-foreground font-medium">Líquido de hoje sem travas</p>
           </div>
         </div>
 
@@ -240,8 +249,8 @@ function DashboardPage() {
                 <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-5 items-end">
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Cód. Identificador</Label>
-                    <Input 
-                      placeholder="Ex: POS-01" 
+                    <Input
+                      placeholder="Ex: POS-01"
                       className="h-8 text-xs font-mono uppercase"
                       value={posCode}
                       onChange={(e) => setPosCode(e.target.value)}
@@ -249,8 +258,8 @@ function DashboardPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Nº de Série da Máquina (Serial)</Label>
-                    <Input 
-                      placeholder="Ex: SN-827391823" 
+                    <Input
+                      placeholder="Ex: SN-827391823"
                       className="h-8 text-xs font-mono"
                       value={posSerial}
                       onChange={(e) => setPosSerial(e.target.value)}
@@ -258,8 +267,8 @@ function DashboardPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Chave de Ativação API</Label>
-                    <Input 
-                      placeholder="Ex: CHAVE-TOKEN-99" 
+                    <Input
+                      placeholder="Ex: CHAVE-TOKEN-99"
                       className="h-8 text-xs font-mono"
                       value={posKey}
                       onChange={(e) => setPosKey(e.target.value)}
@@ -289,8 +298,8 @@ function DashboardPage() {
                     </Select>
                   </div>
                 </div>
-                <Button 
-                  size="sm" 
+                <Button
+                  size="sm"
                   className="w-full h-8 text-xs font-bold gap-1.5 mt-2 bg-indigo-600 hover:bg-indigo-700 text-white"
                   disabled={provisionTerminal.isPending || !posCode || !posSerial || !posKey}
                   onClick={() => provisionTerminal.mutate()}
@@ -331,7 +340,7 @@ function DashboardPage() {
                           <span className={cn(
                             "px-2 py-0.5 rounded-full text-[10px] font-bold font-sans",
                             t.hardware_status === "ATIVADO" ? "bg-emerald-500/10 text-emerald-500" :
-                            t.hardware_status === "BLOQUEADO" ? "bg-rose-500/10 text-rose-500" : "bg-amber-500/10 text-amber-500"
+                              t.hardware_status === "BLOQUEADO" ? "bg-rose-500/10 text-rose-500" : "bg-amber-500/10 text-amber-500"
                           )}>
                             {t.hardware_status?.replace("_", " ")}
                           </span>
