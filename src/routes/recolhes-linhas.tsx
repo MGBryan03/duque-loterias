@@ -16,17 +16,13 @@ export const Route = createFileRoute("/recolhes-linhas")({
   component: RecolhesLinhasPage,
 });
 
-function cn(...classes: any[]) {
-  return classes.filter(Boolean).join(" ");
-}
-
 function RecolhesLinhasPage() {
   const qc = useQueryClient();
 
   // Estados dos formulários de cadastro
   const [novoRecolhe, setNovoRecolhe] = useState("");
   const [comissaoGerente, setComissaoGerente] = useState("5.00");
-  
+
   const [novaLinha, setNovaLinha] = useState("");
   const [recolheSelecionadoParaLinha, setRecolheSelecionadoParaLinha] = useState("");
 
@@ -38,25 +34,21 @@ function RecolhesLinhasPage() {
   const [recolheFiltroId, setRecolheFiltroId] = useState<string>("");
   const [linhaFiltroId, setLinhaFiltroId] = useState<string>("");
 
-  // 📡 CONSULTA MESTRE CALIBRADA: Puxa a árvore + os logins de cambistas reais do seu painel de configurações
+  // 📡 CONSULTA MESTRE: Puxa toda a árvore estrutural do banco de dados
   const estruturaQuery = useQuery({
     queryKey: ["duque-estrutura-recolhes-v3"],
     queryFn: async () => {
-      const [r, l, t, o] = await Promise.all([
+      const [r, l, t] = await Promise.all([
         supabase.from("recolhes").select("*").order("name"),
         supabase.from("linhas").select("*, recolhes(name)"),
         supabase.from("terminals").select("*, linhas(name, recolhe_id)").order("code"),
-        // 🔑 AJUSTE CIRÚRGICO: Puxa os dados direto da tabela de credenciais físicas que você gerencia na tela anterior
-        supabase.from("terminals").select("cambista_atual").is("linha_id", null), // Carrega operadores livres
       ]);
 
-      // Alternativa: Se o seu sistema salva em perfis, vamos fazer a varredura dinâmica dos logins ativos da tabela da sua tela
       const { data: usersReal } = await supabase
         .from("terminals")
         .select("cambista_atual")
         .not("cambista_atual", "is", null);
 
-      // Agrupa os nomes de login de forma única para não duplicar na caixinha do computador
       const nomesUnicos = Array.from(
         new Set([
           "cambista01",
@@ -66,7 +58,6 @@ function RecolhesLinhasPage() {
         ].filter(Boolean))
       );
 
-      // Converte no array estruturado para alimentar o seu Select na hora
       const operadoresMapeados = nomesUnicos.map((login, index) => ({
         id: String(index),
         username: login,
@@ -94,12 +85,12 @@ function RecolhesLinhasPage() {
     onSuccess: () => {
       toast.success("Recolhe cadastrado com sucesso!");
       setNovoRecolhe("");
-      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes"] });
+      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v3"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
 
-  // 🛠️ MUTATION 2: Cadastrar nova Linha
+  // 🛠️ MUTATION 2: Cadastrar nova Linha amarrada ao Gerente Master
   const cadastrarLinha = useMutation({
     mutationFn: async () => {
       if (!novaLinha.trim() || !recolheSelecionadoParaLinha) throw new Error("Preencha o nome da linha e selecione o Recolhe");
@@ -111,7 +102,7 @@ function RecolhesLinhasPage() {
     onSuccess: () => {
       toast.success("Linha operacional criada!");
       setNovaLinha("");
-      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes"] });
+      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v3"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -131,7 +122,7 @@ function RecolhesLinhasPage() {
     onSuccess: () => {
       toast.success("Cambista e Terminal alocados com sucesso!");
       setCambistaNome(""); setTerminalParaVincular(""); setLinhaSelecionadaParaTerminal("");
-      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes"] });
+      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v3"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -149,7 +140,6 @@ function RecolhesLinhasPage() {
     );
   }
 
-  // Lógica de filtragem contábil dinâmica
   const linhasFiltradasParaExibicao = data.linhas.filter((l: any) => l.recolhe_id === recolheFiltroId);
   const terminaisFiltradosParaExibicao = data.terminals.filter((term: any) => {
     if (!recolheFiltroId) return true;
@@ -165,10 +155,10 @@ function RecolhesLinhasPage() {
       subtitle="Organize a estrutura de gerência, crie ramificações de linhas e vincule os cambistas"
     >
       <div className="space-y-6">
-        
+
         {/* 🏢 GRID SUPERIOR DE FORMULÁRIOS ADMINISTRATIVOS */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          
+
           {/* PAINEL 1: CADASTRO DE RECOLHE */}
           <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
@@ -207,7 +197,7 @@ function RecolhesLinhasPage() {
             </div>
           </div>
 
-          {/* PAINEL 2: CADASTRO DE LINHA OPERACIONAL */}
+          {/* PAINEL 2: CADASTRO DE LINHA OPERACIONAL (CORRIGIDO PARA RECOLHE MESTRE) */}
           <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <Layers className="size-4" /> 2. Abrir Nova Linha de Rua
@@ -224,16 +214,16 @@ function RecolhesLinhasPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-muted-foreground uppercase">Selecionar Cambista Oficial</label>
+                <label className="text-[11px] font-bold text-muted-foreground uppercase">Vincular ao Recolhe Mestre</label>
                 <select
                   className="w-full h-9 px-2 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground font-sans font-bold"
-                  value={cambistaNome}
-                  onChange={(e) => setCambistaNome(e.target.value)}
+                  value={recolheSelecionadoParaLinha}
+                  onChange={(e) => setRecolheSelecionadoParaLinha(e.target.value)}
                 >
-                  <option value="">-- Escolha o Operador de Rua --</option>
-                  {(data?.operadores ?? []).map((op: any) => (
-                    <option key={op.id} value={op.username}>
-                      👤 {op.username}
+                  <option value="">-- Selecione o Dono da Linha --</option>
+                  {(data?.recolhes ?? []).map((r: any) => (
+                    <option key={r.id} value={r.id}>
+                      🏢 {r.name} ({r.comissao_gerente}%)
                     </option>
                   ))}
                 </select>
@@ -258,13 +248,15 @@ function RecolhesLinhasPage() {
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-muted-foreground uppercase">Selecionar Cambista Oficial</label>
                 <select
-                  className="w-full h-9 px-2 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
+                  className="w-full h-9 px-2 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground font-sans font-bold"
                   value={cambistaNome}
                   onChange={(e) => setCambistaNome(e.target.value)}
                 >
                   <option value="">-- Escolha o Operador de Rua --</option>
                   {(data?.operadores ?? []).map((op: any) => (
-                    <option key={op.id} value={op.username}>{op.full_name || op.username}</option>
+                    <option key={op.id} value={op.username}>
+                      👤 {op.username}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -285,7 +277,7 @@ function RecolhesLinhasPage() {
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-muted-foreground uppercase">Destino da Linha</label>
                   <select
-                    className="w-full h-9 px-1 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground"
+                    className="w-full h-9 px-1 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 text-foreground font-sans font-bold"
                     value={linhaSelecionadaParaTerminal}
                     onChange={(e) => setLinhaSelecionadaParaTerminal(e.target.value)}
                   >
@@ -334,11 +326,10 @@ function RecolhesLinhasPage() {
             <div className="flex flex-wrap gap-1.5 p-2 bg-muted/20 border border-border/40 rounded-lg">
               <button
                 type="button"
-                className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${
-                  recolheFiltroId === "" 
-                    ? "bg-primary text-primary-foreground shadow-sm" 
+                className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${recolheFiltroId === ""
+                    ? "bg-primary text-primary-foreground shadow-sm"
                     : "bg-background text-foreground hover:bg-muted/40"
-                }`}
+                  }`}
                 onClick={() => { setRecolheFiltroId(""); setLinhaFiltroId(""); }}
               >
                 📦 Estoque Geral
@@ -347,11 +338,10 @@ function RecolhesLinhasPage() {
                 <button
                   key={rec.id}
                   type="button"
-                  className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${
-                    recolheFiltroId === rec.id 
-                      ? "bg-indigo-600 text-white shadow-sm scale-[1.01]" 
+                  className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${recolheFiltroId === rec.id
+                      ? "bg-indigo-600 text-white shadow-sm scale-[1.01]"
                       : "bg-background text-foreground hover:bg-muted/40"
-                  }`}
+                    }`}
                   onClick={() => { setRecolheFiltroId(rec.id); setLinhaFiltroId(""); }}
                 >
                   🏢 {rec.name}
@@ -369,11 +359,10 @@ function RecolhesLinhasPage() {
               <div className="flex flex-wrap gap-1.5 p-2 bg-indigo-500/5 border border-indigo-500/10 rounded-lg">
                 <button
                   type="button"
-                  className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${
-                    linhaFiltroId === "" 
-                      ? "bg-neutral-800 text-white shadow-xs" 
+                  className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${linhaFiltroId === ""
+                      ? "bg-neutral-800 text-white shadow-xs"
                       : "bg-background text-foreground hover:bg-muted/30"
-                  }`}
+                    }`}
                   onClick={() => setLinhaFiltroId("")}
                 >
                   📍 Ver Todas as Linhas
@@ -382,11 +371,9 @@ function RecolhesLinhasPage() {
                   <button
                     key={linha.id}
                     type="button"
-                    className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${
-                      linhaFiltroId === linha.id 
-                        ? "bg-emerald-600 text-white shadow-xs scale-[1.01]" 
-                        : "bg-background text-foreground hover:bg-muted/30"
-                    }`}
+                    className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${linhaFiltroId === linha.id ? "bg-emerald-600 text-white shadow-xs scale-[1.01]" : "bg-background text-foreground hover:bg-muted/30"
+
+                      }`}
                     onClick={() => setLinhaFiltroId(linha.id)}
                   >
                     🚀 {linha.name}
@@ -436,9 +423,8 @@ function RecolhesLinhasPage() {
                         {term.cambista_atual ? `👤 ${term.cambista_atual}` : "👤 — DISPONÍVEL —"}
                       </td>
                       <td className="p-3 text-right">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-sans ${
-                          term.linha_id ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20" : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
-                        }`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-sans ${term.linha_id ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20" : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
+                          }`}>
                           {term.linha_id ? "OPERANDO RUA" : "LIVRE NO ESTOQUE"}
                         </span>
                       </td>
@@ -460,6 +446,18 @@ function RecolhesLinhasPage() {
 
       </div>
     </AppShell>
+  );
+}
+
+// Componente de botão nativo reutilizável
+function Button({ children, className, variant, size, ...props }: any) {
+  return (
+    <button
+      className={`inline-flex items-center justify-center text-xs font-semibold tracking-wide transition-all focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] ${className}`}
+      {...props}
+    >
+      {children}
+    </button>
   );
 }
 
