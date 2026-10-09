@@ -30,9 +30,11 @@ function RecolhesLinhasPage() {
   // Estados dos formulários de cadastro
   const [novoRecolhe, setNovoRecolhe] = useState("");
   
-  // 📊 MUDANÇA CONTÁBIL: Variável de comissão movida para o fluxo da linha
+  // 📊 EVOLUÇÃO COMERCIAL: Estados para escolher entre Porcentagem ou Valor Fixo por Linha
   const [novaLinha, setNovaLinha] = useState("");
+  const [tipoComissao, setTipoComissao] = useState<"PORCENTAGEM" | "FIXO">("PORCENTAGEM");
   const [comissaoLinha, setComissaoLinha] = useState("5.00");
+  const [valorFixoLinha, setValorFixoLinha] = useState("50.00");
   const [recolheSelecionadoParaLinha, setRecolheSelecionadoParaLinha] = useState("");
 
   const [terminalParaVincular, setTerminalParaVincular] = useState("");
@@ -43,9 +45,9 @@ function RecolhesLinhasPage() {
   const [recolheFiltroId, setRecolheFiltroId] = useState<string>("");
   const [linhaFiltroId, setLinhaFiltroId] = useState<string>("");
 
-  // 📡 CONSULTA MESTRE: Puxa toda a árvore incluindo a comissão da tabela de linhas
+  // 📡 CONSULTA MESTRE: Puxa toda a árvore incluindo as novas regras de ganho fixo
   const estruturaQuery = useQuery({
-    queryKey: ["duque-estrutura-recolhes-v3"],
+    queryKey: ["duque-estrutura-recolhes-v4"],
     queryFn: async () => {
       const [r, l, t] = await Promise.all([
         supabase.from("recolhes").select("*").order("name"),
@@ -82,41 +84,43 @@ function RecolhesLinhasPage() {
     }
   });
 
-  // 🛠️ MUTATION 1: Cadastrar novo Recolhe (Agora por nome puro, sem travar comissão)
+  // 🛠️ MUTATION 1: Cadastrar novo Recolhe
   const cadastrarRecolhe = useMutation({
     mutationFn: async () => {
       if (!novoRecolhe.trim()) throw new Error("Informe o nome do Recolhe");
-      const { error } = await supabase
-        .from("recolhes")
-        .insert({ name: novoRecolhe.trim() });
+      const { error } = await supabase.from("recolhes").insert({ name: novoRecolhe.trim() });
       if (error) throw error;
     },
     onSuccess: () => {
       toast.success("Recolhe cadastrado com sucesso!");
       setNovoRecolhe("");
-      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v3"] });
+      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v4"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
 
-  // 🛠️ MUTATION 2: Cadastrar nova Linha (Gravando a comissão isolada da própria Rota)
+  // 🛠️ MUTATION 2: Cadastrar nova Linha (Com suporte a Modo Porcentagem ou Fixo)
   const cadastrarLinha = useMutation({
     mutationFn: async () => {
       if (!novaLinha.trim() || !recolheSelecionadoParaLinha) throw new Error("Preencha o nome da linha e selecione o Recolhe");
+      
       const { error } = await supabase
         .from("linhas")
         .insert({ 
           name: novaLinha.trim(), 
           recolhe_id: recolheSelecionadoParaLinha,
-          comissao_linha: Number(comissaoLinha) // 🌟 Insere a comissão individual aqui
+          tipo_comissao: tipoComissao,
+          comissao_linha: tipoComissao === "PORCENTAGEM" ? Number(comissaoLinha) : null,
+          valor_fixo_linha: tipoComissao === "FIXO" ? Number(valorFixoLinha) : null
         });
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Linha operacional criada com comissão exclusiva!");
+      toast.success("Linha operacional criada com regra de pagamento própria!");
       setNovaLinha("");
       setComissaoLinha("5.00");
-      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v3"] });
+      setValorFixoLinha("50.00");
+      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v4"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -136,12 +140,12 @@ function RecolhesLinhasPage() {
     onSuccess: () => {
       toast.success("Cambista e Terminal alocados com sucesso!");
       setCambistaNome(""); setTerminalParaVincular(""); setLinhaSelecionadaParaTerminal("");
-      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v3"] });
+      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v4"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
 
-  // 🔓 MUTATION 4: Remove o cambista e joga de volta ao estoque
+  // 🔓 MUTATION 4: Remove o cambista
   const desvincularTerminal = useMutation({
     mutationFn: async (terminalId: string) => {
       const { error } = await supabase
@@ -152,7 +156,7 @@ function RecolhesLinhasPage() {
     },
     onSuccess: () => {
       toast.success("Equipamento devolvido ao Estoque Geral com sucesso!");
-      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v3"] });
+      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v4"] });
     },
     onError: (e: any) => toast.error("Falha ao desvincular: " + e.message),
   });
@@ -179,7 +183,7 @@ function RecolhesLinhasPage() {
     }
     return term.linha_id === linhaFiltroId;
   });
-  return (
+    return (
     <AppShell
       title="Gerenciamento de Recolhes e Linhas"
       subtitle="Organize a estrutura de gerência, crie ramificações de linhas e vincule os cambistas"
@@ -189,7 +193,7 @@ function RecolhesLinhasPage() {
         {/* 🏢 GRID SUPERIOR DE FORMULÁRIOS ADMINISTRATIVOS */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           
-          {/* PAINEL 1: CADASTRO DE RECOLHE (NOME PURO) */}
+          {/* PAINEL 1: CADASTRO DE RECOLHE */}
           <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <Users className="size-4" /> 1. Cadastrar Novo Recolhe
@@ -216,7 +220,7 @@ function RecolhesLinhasPage() {
             </div>
           </div>
 
-          {/* PAINEL 2: CADASTRO DE LINHA OPERACIONAL (COMISSÃO EXCLUSIVA DA ROTA) */}
+          {/* PAINEL 2: CADASTRO DE LINHA OPERACIONAL (PORCENTAGEM OU VALOR FIXO) */}
           <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <Layers className="size-4" /> 2. Abrir Nova Linha de Rua
@@ -232,17 +236,48 @@ function RecolhesLinhasPage() {
                   onChange={(e) => setNovaLinha(e.target.value)}
                 />
               </div>
+
+              {/* MODO DE GANHO DA LINHA */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-muted-foreground uppercase">Comissão Desta Linha (%)</label>
+                <label className="text-[11px] font-bold text-muted-foreground uppercase">Modo de Ganho da Rota</label>
+                <div className="flex bg-muted p-1 rounded-lg border border-border/40">
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex-1 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all",
+                      tipoComissao === "PORCENTAGEM" ? "bg-background border border-border shadow-xs text-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                    onClick={() => setTipoComissao("PORCENTAGEM")}
+                  >
+                    Porcentagem (%)
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex-1 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all",
+                      tipoComissao === "FIXO" ? "bg-background border border-border shadow-xs text-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                    onClick={() => setTipoComissao("FIXO")}
+                  >
+                    Valor Fixo (R$)
+                  </button>
+                </div>
+              </div>
+
+              {/* CAMPO ADAPTATIVO */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-muted-foreground uppercase">
+                  {tipoComissao === "PORCENTAGEM" ? "Comissão Desta Linha (%)" : "Valor Diário Fixo (R$)"}
+                </label>
                 <input
                   type="number"
-                  placeholder="5.00"
                   step="0.01"
                   className="w-full h-9 px-3 text-xs bg-background border rounded-lg focus:outline-none focus:border-primary/50 font-mono text-foreground"
-                  value={comissaoLinha}
-                  onChange={(e) => setComissaoLinha(e.target.value)}
+                  value={tipoComissao === "PORCENTAGEM" ? comissaoLinha : valorFixoLinha}
+                  onChange={(e) => tipoComissao === "PORCENTAGEM" ? setComissaoLinha(e.target.value) : setValorFixoLinha(e.target.value)}
                 />
               </div>
+
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-muted-foreground uppercase">Vincular ao Recolhe Mestre</label>
                 <select
@@ -252,15 +287,13 @@ function RecolhesLinhasPage() {
                 >
                   <option value="">-- Selecione o Dono da Linha --</option>
                   {(data?.recolhes ?? []).map((r: any) => (
-                    <option key={r.id} value={r.id}>
-                      🏢 {r.name}
-                    </option>
+                    <option key={r.id} value={r.id}>🏢 {r.name}</option>
                   ))}
                 </select>
               </div>
               <button
                 type="button"
-                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2 disabled:opacity-50"
+                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2"
                 disabled={cadastrarLinha.isPending || !novaLinha.trim() || !recolheSelecionadoParaLinha}
                 onClick={() => cadastrarLinha.mutate()}
               >
@@ -269,7 +302,7 @@ function RecolhesLinhasPage() {
             </div>
           </div>
 
-          {/* PAINEL 3: VINCULAR CAMBISTA E MÁQUINA À LINHA */}
+          {/* PAINEL 3: ALOCAR CAMBISTA E TERMINAL */}
           <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <UserPlus className="size-4" /> 3. Alocar Cambista e Terminal
@@ -284,9 +317,7 @@ function RecolhesLinhasPage() {
                 >
                   <option value="">-- Escolha o Operador de Rua --</option>
                   {(data?.operadores ?? []).map((op: any) => (
-                    <option key={op.id} value={op.username}>
-                      👤 {op.username}
-                    </option>
+                    <option key={op.id} value={op.username}>👤 {op.username}</option>
                   ))}
                 </select>
               </div>
@@ -320,7 +351,7 @@ function RecolhesLinhasPage() {
               </div>
               <button
                 type="button"
-                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2 disabled:opacity-50"
+                className="w-full h-9 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 flex items-center justify-center gap-1.5 mt-2"
                 disabled={vincularTerminalLinha.isPending || !terminalParaVincular || !linhaSelecionadaParaTerminal || !cambistaNome.trim()}
                 onClick={() => vincularTerminalLinha.mutate()}
               >
@@ -381,7 +412,6 @@ function RecolhesLinhasPage() {
               ))}
             </div>
           </div>
-
           {/* 📍 CAMADA 2: SELETOR DE ABAS DE LINHAS (SÓ APARECE SE TIVER RECOLHE ATIVO) */}
           {recolheFiltroId && (
             <div className="space-y-1.5 animate-in slide-in-from-top-1 duration-200">
@@ -411,7 +441,7 @@ function RecolhesLinhasPage() {
                     }`}
                     onClick={() => setLinhaFiltroId(linha.id)}
                   >
-                    🚀 {linha.name} ({linha.comissao_linha || "5.00"}%) {/* 🌟 Exibe a porcentagem da própria linha */}
+                    🚀 {linha.name} ({linha.tipo_comissao === "FIXO" ? `${formatarReal(linha.valor_fixo_linha || 0)} Fixo` : `${linha.comissao_linha || "5.00"}%`})
                   </button>
                 ))}
                 {linhasFiltradasParaExibicao.length === 0 && (
