@@ -59,7 +59,7 @@ function PdvPage() {
   const qc = useQueryClient();
   const inputRef1 = useRef<HTMLInputElement>(null);
   const [now, setNow] = useState(() => Date.now());
-  
+
   useEffect(() => {
     const i = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(i);
@@ -68,7 +68,8 @@ function PdvPage() {
   // 🌍 SISTEMA NACIONAL: Estado para controlar qual Praça/Estado está selecionado
   const [estadoSelecionado, setEstadoSelecionado] = useState("SP");
 
-  const [sessionCambista, setSessionCambista] = useState<string | null>(null);
+  // 🔓 LINHA 71 ATUALIZADA: Ignora o bloqueio e inicia o PDV liberado direto no Administrador
+  const [sessionCambista, setSessionCambista] = useState<string | null>("adm");
   const [loginUser, setLoginUser] = useState("");
   const [loginPass, setLoginPass] = useState("");
 
@@ -87,7 +88,7 @@ function PdvPage() {
   const [numberText2, setNumberText2] = useState("");
 
   const [lambadaTipo, setLambadaTipo] = useState<"RP" | "CR">("RP");
-  const [lambadaGrupos, setLambadaGrupos] = useState<number>(12); 
+  const [lambadaGrupos, setLambadaGrupos] = useState<number>(12);
   const [cotacaoEstimada, setCotacaoEstimada] = useState<number>(56);
 
   useEffect(() => {
@@ -172,7 +173,7 @@ function PdvPage() {
 
     if (lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho)
       return { game: lottery.code, numbers: [...numbers].sort((a, b) => a - b) };
-      
+
     if (betType === "DUQUE_GRUPO" || betType === "TERNO_GRUPO") {
       const gruposSelected = [Number(group), Number(group2)];
       if (betType === "TERNO_GRUPO") gruposSelected.push(Number(group3));
@@ -201,7 +202,7 @@ function PdvPage() {
     }
 
     if ("numbers" in betData) return [(betData.numbers as number[]).map((n) => String(n).padStart(2, "0")).join(" - ")];
-    
+
     if (betData.type === "DUQUE_GRUPO" || betData.type === "TERNO_GRUPO") {
       const lista = (betData.groups as number[]).map(g => `G-${String(g).padStart(2, "0")}`).join(" x ");
       return [`${betData.type.replace("_", " ")}`, lista, `Prêmio: ${betData.position}`];
@@ -219,7 +220,7 @@ function PdvPage() {
   const emit = useMutation({
     mutationFn: async () => {
       if (!draw || !terminal || !betData || !sessionCambista) throw new Error("Selecione terminal e concurso");
-      
+
       const { data, error } = await supabase.rpc("create_ticket_v2", {
         amount: Number(amount),
         bet_data: betData,
@@ -289,19 +290,19 @@ function PdvPage() {
 
   useEffect(() => {
     if (!sessionCambista) return;
-    
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (document.activeElement?.id === "amt" && e.key !== "Enter") return;
-      if (document.activeElement?.tagName === "INPUT" && 
-          document.activeElement?.id !== "num" && 
-          document.activeElement?.id !== "num1" && 
-          document.activeElement?.id !== "num2" && 
-          e.key !== "Enter" && e.key !== "Escape") return;
+      if (document.activeElement?.tagName === "INPUT" &&
+        document.activeElement?.id !== "num" &&
+        document.activeElement?.id !== "num1" &&
+        document.activeElement?.id !== "num2" &&
+        e.key !== "Enter" && e.key !== "Escape") return;
 
       if (e.key === "Enter") {
         e.preventDefault();
-        const disabledButton = closed || emit.isPending || 
-          (isTraditionalBicho && betType !== "GRUPO" && betType !== "DUQUE_GRUPO" && betType !== "TERNO_GRUPO" && betType !== "DUQUE_DEZENA" && betType !== "LAMBADA" && !numberText) || 
+        const disabledButton = closed || emit.isPending ||
+          (isTraditionalBicho && betType !== "GRUPO" && betType !== "DUQUE_GRUPO" && betType !== "TERNO_GRUPO" && betType !== "DUQUE_DEZENA" && betType !== "LAMBADA" && !numberText) ||
           (betType === "DUQUE_DEZENA" && (!numberText || !numberText2));
         if (!disabledButton) {
           emit.mutate();
@@ -312,7 +313,7 @@ function PdvPage() {
         reset();
         toast.info("Operação limpa");
       }
-      
+
       if (e.key === "F1") { e.preventDefault(); setBetType("MILHAR"); toast.info("Modalidade: MILHAR"); }
       if (e.key === "F2") { e.preventDefault(); setBetType("CENTENA"); toast.info("Modalidade: CENTENA"); }
       if (e.key === "F3") { e.preventDefault(); setBetType("DEZENA"); toast.info("Modalidade: DEZENA"); }
@@ -418,7 +419,7 @@ function PdvPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="space-y-4">
-            
+
             {/* 🌍 NOVO CARD ADICIONADO: ABAS DOS ESTADOS/PRAÇAS DISPONÍVEIS */}
             <div className="panel p-4 bg-muted/40 border border-border/80 rounded-xl space-y-2">
               <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
@@ -519,7 +520,7 @@ function PdvPage() {
                       {t} <span className="text-[9px] text-muted-foreground ml-1">F{idx + 1}</span>
                     </Button>
                   ))}
-                  
+
                   <Button
                     type="button"
                     size="sm"
@@ -544,18 +545,18 @@ function PdvPage() {
                         <div className="space-y-2">
                           <Label className="text-xs font-bold text-amber-600 uppercase tracking-wider">Regra de Validação</Label>
                           <div className="grid grid-cols-2 gap-2">
-                            <Button 
-                              size="sm" 
-                              type="button" 
+                            <Button
+                              size="sm"
+                              type="button"
                               variant={lambadaTipo === "RP" ? "default" : "outline"}
                               className={cn("h-9 font-bold text-xs", lambadaTipo === "RP" ? "bg-amber-600 text-white" : "")}
                               onClick={() => setLambadaTipo("RP")}
                             >
                               ❌ Repetiu Perdeu (RP)
                             </Button>
-                            <Button 
-                              size="sm" 
-                              type="button" 
+                            <Button
+                              size="sm"
+                              type="button"
                               variant={lambadaTipo === "CR" ? "default" : "outline"}
                               className={cn("h-9 font-bold text-xs", lambadaTipo === "CR" ? "bg-amber-600 text-white" : "")}
                               onClick={() => setLambadaTipo("CR")}
@@ -685,7 +686,7 @@ function PdvPage() {
                 </div>
               </div>
             ) : null}
-            
+
             {/* RESOLVE ENGINES NUMÉRICAS ADICIONAIS SE EXISTIREM */}
             {lottery && lottery.engine === "NUMERIC_SELECT" && !isTraditionalBicho ? (
               <div className="panel p-5">
@@ -775,12 +776,12 @@ function PdvPage() {
                   closed ||
                   emit.isPending ||
                   (!isTraditionalBicho && lottery?.engine === "NUMERIC_SELECT" && numbers.length < (cfg.select ?? 5)) ||
-                  (isTraditionalBicho && 
-                    betType !== "GRUPO" && 
-                    betType !== "DUQUE_GRUPO" && 
-                    betType !== "TERNO_GRUPO" && 
-                    betType !== "DUQUE_DEZENA" && 
-                    betType !== "LAMBADA" && 
+                  (isTraditionalBicho &&
+                    betType !== "GRUPO" &&
+                    betType !== "DUQUE_GRUPO" &&
+                    betType !== "TERNO_GRUPO" &&
+                    betType !== "DUQUE_DEZENA" &&
+                    betType !== "LAMBADA" &&
                     !numberText) ||
                   (betType === "DUQUE_DEZENA" && (!numberText || !numberText2))
                 }
