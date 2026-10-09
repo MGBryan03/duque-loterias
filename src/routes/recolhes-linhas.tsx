@@ -16,13 +16,21 @@ export const Route = createFileRoute("/recolhes-linhas")({
   component: RecolhesLinhasPage,
 });
 
+function cn(...classes: any[]) {
+  return classes.filter(Boolean).join(" ");
+}
+
+function formatarReal(valor: number): string {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
+}
+
 function RecolhesLinhasPage() {
   const qc = useQueryClient();
 
   // Estados dos formulários de cadastro
   const [novoRecolhe, setNovoRecolhe] = useState("");
   const [comissaoGerente, setComissaoGerente] = useState("5.00");
-
+  
   const [novaLinha, setNovaLinha] = useState("");
   const [recolheSelecionadoParaLinha, setRecolheSelecionadoParaLinha] = useState("");
 
@@ -127,6 +135,26 @@ function RecolhesLinhasPage() {
     onError: (e: any) => toast.error(e.message),
   });
 
+  // 🔓 MUTATION 4: Remove o cambista e a linha da máquina, devolvendo-a para o estoque livre
+  const desvincularTerminal = useMutation({
+    mutationFn: async (terminalId: string) => {
+      const { error } = await supabase
+        .from("terminals")
+        .update({ 
+          linha_id: null, 
+          cambista_atual: null 
+        })
+        .eq("id", terminalId);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Equipamento devolvido ao Estoque Geral com sucesso!");
+      qc.invalidateQueries({ queryKey: ["duque-estrutura-recolhes-v3"] });
+    },
+    onError: (e: any) => toast.error("Falha ao desvincular: " + e.message),
+  });
+
   const { data, isLoading } = estruturaQuery;
 
   if (isLoading || !data) {
@@ -155,10 +183,10 @@ function RecolhesLinhasPage() {
       subtitle="Organize a estrutura de gerência, crie ramificações de linhas e vincule os cambistas"
     >
       <div className="space-y-6">
-
+        
         {/* 🏢 GRID SUPERIOR DE FORMULÁRIOS ADMINISTRATIVOS */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-
+          
           {/* PAINEL 1: CADASTRO DE RECOLHE */}
           <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
@@ -197,7 +225,7 @@ function RecolhesLinhasPage() {
             </div>
           </div>
 
-          {/* PAINEL 2: CADASTRO DE LINHA OPERACIONAL (CORRIGIDO PARA RECOLHE MESTRE) */}
+          {/* PAINEL 2: CADASTRO DE LINHA OPERACIONAL */}
           <div className="p-5 bg-card border rounded-xl space-y-4 shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <Layers className="size-4" /> 2. Abrir Nova Linha de Rua
@@ -326,10 +354,11 @@ function RecolhesLinhasPage() {
             <div className="flex flex-wrap gap-1.5 p-2 bg-muted/20 border border-border/40 rounded-lg">
               <button
                 type="button"
-                className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${recolheFiltroId === ""
-                    ? "bg-primary text-primary-foreground shadow-sm"
+                className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${
+                  recolheFiltroId === "" 
+                    ? "bg-primary text-primary-foreground shadow-sm" 
                     : "bg-background text-foreground hover:bg-muted/40"
-                  }`}
+                }`}
                 onClick={() => { setRecolheFiltroId(""); setLinhaFiltroId(""); }}
               >
                 📦 Estoque Geral
@@ -338,10 +367,11 @@ function RecolhesLinhasPage() {
                 <button
                   key={rec.id}
                   type="button"
-                  className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${recolheFiltroId === rec.id
-                      ? "bg-indigo-600 text-white shadow-sm scale-[1.01]"
+                  className={`h-8 text-xs font-bold uppercase tracking-wide px-3.5 rounded-md border transition-all ${
+                    recolheFiltroId === rec.id 
+                      ? "bg-indigo-600 text-white shadow-sm scale-[1.01]" 
                       : "bg-background text-foreground hover:bg-muted/40"
-                    }`}
+                  }`}
                   onClick={() => { setRecolheFiltroId(rec.id); setLinhaFiltroId(""); }}
                 >
                   🏢 {rec.name}
@@ -359,10 +389,11 @@ function RecolhesLinhasPage() {
               <div className="flex flex-wrap gap-1.5 p-2 bg-indigo-500/5 border border-indigo-500/10 rounded-lg">
                 <button
                   type="button"
-                  className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${linhaFiltroId === ""
-                      ? "bg-neutral-800 text-white shadow-xs"
+                  className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${
+                    linhaFiltroId === "" 
+                      ? "bg-neutral-800 text-white shadow-xs" 
                       : "bg-background text-foreground hover:bg-muted/30"
-                    }`}
+                  }`}
                   onClick={() => setLinhaFiltroId("")}
                 >
                   📍 Ver Todas as Linhas
@@ -371,9 +402,11 @@ function RecolhesLinhasPage() {
                   <button
                     key={linha.id}
                     type="button"
-                    className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${linhaFiltroId === linha.id ? "bg-emerald-600 text-white shadow-xs scale-[1.01]" : "bg-background text-foreground hover:bg-muted/30"
-
-                      }`}
+                    className={`h-7 text-xs font-semibold uppercase tracking-wide px-3 rounded-md border transition-all ${
+                      linhaFiltroId === linha.id 
+                        ? "bg-emerald-600 text-white shadow-xs scale-[1.01]" 
+                        : "bg-background text-foreground hover:bg-muted/30"
+                    }`}
                     onClick={() => setLinhaFiltroId(linha.id)}
                   >
                     🚀 {linha.name}
@@ -387,7 +420,7 @@ function RecolhesLinhasPage() {
               </div>
             </div>
           )}
-          {/* 📊 CAMADA 3: TABELA FILTRADA DE HARDWARE, CAMBISTAS E STATUS */}
+          {/* 📊 CAMADA 3: TABELA FILTRADA COM COLUNA DE AÇÕES DE DESVÍNCULO */}
           <div className="overflow-x-auto pt-2">
             <div className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider pb-1.5 pl-1">
               3. Terminais POS e Operadores Filtrados no Setor:
@@ -399,7 +432,8 @@ function RecolhesLinhasPage() {
                   <th className="p-3">Linha / Rota</th>
                   <th className="p-3 font-mono">Cód. Terminal Físico</th>
                   <th className="p-3 font-sans">Operador / Cambista Alocado</th>
-                  <th className="p-3 text-right">Status do Equipamento</th>
+                  <th className="p-3 text-center">Status do Equipamento</th>
+                  <th className="p-3 text-right pr-4">Ações Contábeis</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40 font-mono">
@@ -422,11 +456,32 @@ function RecolhesLinhasPage() {
                       <td className="p-3 font-sans font-bold text-foreground">
                         {term.cambista_atual ? `👤 ${term.cambista_atual}` : "👤 — DISPONÍVEL —"}
                       </td>
-                      <td className="p-3 text-right">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-sans ${term.linha_id ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20" : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
-                          }`}>
+                      <td className="p-3 text-center">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-sans ${
+                          term.linha_id ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20" : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
+                        }`}>
                           {term.linha_id ? "OPERANDO RUA" : "LIVRE NO ESTOQUE"}
                         </span>
+                      </td>
+                      <td className="p-3 text-right pr-4">
+                        {term.linha_id ? (
+                          <button
+                            type="button"
+                            className="h-6 px-2 text-[10px] font-bold uppercase tracking-wide bg-rose-500/10 text-rose-500 border border-rose-500/20 rounded hover:bg-rose-500 hover:text-white transition-all active:scale-95 disabled:opacity-50"
+                            disabled={desvincularTerminal.isPending}
+                            onClick={() => {
+                              if (confirm(`Deseja realmente desvincular o cambista ${term.cambista_atual} e remover esta máquina da linha de rua?`)) {
+                                desvincularTerminal.mutate(term.id);
+                              }
+                            }}
+                          >
+                            ❌ Desvincular
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-muted-foreground italic font-sans pr-2">
+                            Disponível
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -434,7 +489,7 @@ function RecolhesLinhasPage() {
 
                 {terminaisFiltradosParaExibicao.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground italic font-sans border border-dashed rounded-xl">
+                    <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground italic font-sans border border-dashed rounded-xl">
                       Nenhum hardware ou cambista alocado neste filtro de setor...
                     </td>
                   </tr>
@@ -449,7 +504,7 @@ function RecolhesLinhasPage() {
   );
 }
 
-// Componente de botão nativo reutilizável
+// Componente de botão nativo encapsulado para segurança das tags
 function Button({ children, className, variant, size, ...props }: any) {
   return (
     <button
