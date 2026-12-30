@@ -39,11 +39,14 @@ não há URL/chave hardcoded no código.
 - `Configurações` (`/settings`) e a publicação de resultados (`/results`)
   exigem o administrador único do ambiente.
 - **Administrador único configurável:** só o e-mail de
-  `VITE_SOLE_ADMIN_EMAIL` (confirmado) tem todas as funções. Em
-  desenvolvimento/teste é a conta de suporte simulando o cliente; em
-  produção é o e-mail próprio do cliente. O mesmo e-mail precisa estar
-  no banco (`set_sole_admin_email`, migration `0005` ainda não aplicada)
-  e no backend Go (`SOLE_ADMIN_EMAIL`). Linha `ADMIN` de outro e-mail é
+  `VITE_SOLE_ADMIN_EMAIL` (confirmado) tem todas as funções; em
+  produção é o e-mail próprio do cliente. No `npm run dev` local, sem
+  essa variável, o padrão é a conta de suporte simulando o cliente
+  (`suporte@duqueloterias.com`) — esse padrão **não** existe em build
+  de produção/preview. Para as queries passarem no RLS, rode uma vez o
+  seed `drizzle/seeds/dev_admin_allowlist.sql` no SQL Editor do
+  Supabase de **desenvolvimento** (idempotente, funciona antes/depois
+  da migration `0005`) e entre de novo. Linha `ADMIN` de outro e-mail é
   ignorada. Senha nunca vai para código/`.env`/documento. Troca completa
   em `docs/SECURITY.md`.
 - Guard de rota (`src/lib/require-staff.ts`, `beforeLoad`) bloqueia telas sem

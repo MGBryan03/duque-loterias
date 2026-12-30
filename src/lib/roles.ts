@@ -6,17 +6,31 @@ export const ADMIN_ROLES: readonly AppRole[] = ["SUPER_ADMIN", "ADMIN"];
 export const STAFF_ROLES: readonly AppRole[] = ["SUPER_ADMIN", "ADMIN", "OPERATOR", "AUDITOR"];
 
 /**
- * Único e-mail administrador DESTE ambiente (allowlist configurável).
- *
- * Desenvolvimento/teste usa a conta de suporte simulando o cliente;
- * produção usa o e-mail próprio do cliente. O valor vem de
- * `VITE_SOLE_ADMIN_EMAIL` e precisa ser o mesmo configurado no banco
- * (`set_sole_admin_email`) e no backend Go (`SOLE_ADMIN_EMAIL`).
- * Sem a variável, ninguém é admin na interface (fail-closed) — e o
- * servidor/RLS continua sendo a autoridade, nunca esta constante.
+ * Conta que simula o cliente SOMENTE no servidor de desenvolvimento
+ * (`vite dev`, `import.meta.env.DEV`). Ela nunca é o padrão de um build
+ * de produção/preview: lá, sem `VITE_SOLE_ADMIN_EMAIL`, ninguém é admin
+ * na interface (fail-closed).
  */
-export const SOLE_ADMIN_EMAIL = normalizeEmail(
-  (import.meta.env?.["VITE_SOLE_ADMIN_EMAIL"] as string | undefined) ?? "",
+export const DEV_SOLE_ADMIN_EMAIL = "suporte@duqueloterias.com";
+
+/**
+ * Único e-mail administrador DESTE ambiente (allowlist configurável).
+ * `VITE_SOLE_ADMIN_EMAIL` sempre vence quando definida; o padrão acima
+ * só preenche a ausência em desenvolvimento local, para o portal abrir
+ * sem depender de `.env` esquecido. O mesmo e-mail precisa estar no
+ * banco (seed dev / `set_sole_admin_email`) e no backend Go
+ * (`SOLE_ADMIN_EMAIL`) — servidor/RLS continua sendo a autoridade.
+ */
+export function resolveSoleAdminEmail(
+  configured: string | null | undefined,
+  isDev: boolean,
+): string {
+  return normalizeEmail(configured) || (isDev ? DEV_SOLE_ADMIN_EMAIL : "");
+}
+
+export const SOLE_ADMIN_EMAIL = resolveSoleAdminEmail(
+  import.meta.env?.["VITE_SOLE_ADMIN_EMAIL"] as string | undefined,
+  Boolean(import.meta.env?.DEV),
 );
 
 export function normalizeEmail(email: string | null | undefined): string {

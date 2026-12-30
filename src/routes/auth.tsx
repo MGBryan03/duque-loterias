@@ -37,7 +37,10 @@ function AuthPage() {
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
     setBusy(false);
     if (error) {
       // Mensagem genérica: não revela se o e-mail existe.
@@ -71,8 +74,10 @@ function AuthPage() {
             <div className="flex items-start gap-2 rounded-md border border-border bg-muted/20 p-3 text-sm text-muted-foreground">
               <ShieldAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
               <p>
-                Sua conta está autenticada, mas não tem papel de equipe (ADMIN, OPERATOR ou AUDITOR)
-                para acessar este portal. Solicite a liberação ao administrador.
+                Sua conta está autenticada, mas não tem papel de equipe (SUPER_ADMIN, ADMIN,
+                OPERATOR ou AUDITOR) para acessar este portal. Em desenvolvimento, confira se entrou
+                com a conta admin dev e se o seed de papéis foi aplicado no Supabase de
+                desenvolvimento.
               </p>
             </div>
             <Button

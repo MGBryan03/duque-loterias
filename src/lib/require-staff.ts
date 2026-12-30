@@ -23,13 +23,13 @@ export async function requireStaff(): Promise<void> {
     .from("user_roles")
     .select("role")
     .eq("user_id", session.user.id);
-  const roles = error
-    ? []
-    : effectiveRoles(
-        (rows ?? []).map((r) => r.role as AppRole),
-        session.user.email,
-        Boolean(session.user.email_confirmed_at),
-      );
+  // Idem AuthProvider: falha em user_roles não anula a allowlist do
+  // ambiente; RLS/RPCs no servidor seguem sendo a autoridade.
+  const roles = effectiveRoles(
+    error ? [] : (rows ?? []).map((r) => r.role as AppRole),
+    session.user.email,
+    Boolean(session.user.email_confirmed_at),
+  );
   if (!isStaffRole(roles)) {
     throw redirect({ to: "/auth" });
   }

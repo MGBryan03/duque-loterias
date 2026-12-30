@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { effectiveRoles, isAdminRole, isSoleAdminEmail, isStaffRole } from "../src/lib/roles.ts";
+import {
+  DEV_SOLE_ADMIN_EMAIL,
+  effectiveRoles,
+  isAdminRole,
+  isSoleAdminEmail,
+  isStaffRole,
+  resolveSoleAdminEmail,
+} from "../src/lib/roles.ts";
 
 const DEV_ADMIN = "suporte@duqueloterias.com";
 
@@ -46,4 +53,17 @@ test("linha ADMIN de outro e-mail é ignorada", () => {
     ["OPERATOR"],
   );
   assert.equal(isAdminRole(effectiveRoles(["ADMIN"], "outro@empresa.com", true, DEV_ADMIN)), false);
+});
+
+test("dev sem VITE_SOLE_ADMIN_EMAIL usa a conta suporte; produção não", () => {
+  assert.equal(resolveSoleAdminEmail("", true), DEV_SOLE_ADMIN_EMAIL);
+  assert.equal(resolveSoleAdminEmail(undefined, true), "suporte@duqueloterias.com");
+  assert.equal(resolveSoleAdminEmail("", false), "");
+  assert.equal(resolveSoleAdminEmail(undefined, false), "");
+  // Variável explícita sempre vence, inclusive em dev.
+  assert.equal(resolveSoleAdminEmail(" Cliente@Empresa.com.br ", true), "cliente@empresa.com.br");
+  assert.equal(
+    isStaffRole(effectiveRoles([], DEV_SOLE_ADMIN_EMAIL, true, resolveSoleAdminEmail("", true))),
+    true,
+  );
 });

@@ -84,8 +84,15 @@ Existe **um único e-mail administrador por ambiente**, configurável —
 não é uma pessoa nem um e-mail gravado para sempre no código:
 
 - **Desenvolvimento/teste:** a conta de suporte
-  (`suporte@duqueloterias.com`) simula o cliente. Ela é definida pelo
-  seed `drizzle/seeds/dev_admin_allowlist.sql`, **só em dev/teste**.
+  (`suporte@duqueloterias.com`) simula o cliente. No `vite dev` local
+  ela é o padrão da interface quando `VITE_SOLE_ADMIN_EMAIL` está
+  ausente (build de produção/preview não tem esse padrão). O vínculo
+  no banco é o seed `drizzle/seeds/dev_admin_allowlist.sql`, **só em
+  dev/teste**: colar inteiro no SQL Editor do Supabase de
+  desenvolvimento e rodar uma vez (idempotente; compatível antes e
+  depois da `0005`; confirma o e-mail da conta dev e grava
+  `SUPER_ADMIN`/`ADMIN`). Sem o seed, a interface abre mas o RLS nega
+  as queries — sintoma clássico é "autenticada, mas sem papel".
 - **Produção:** o cliente cria o **próprio e-mail e senha** no provedor
   de auth e esse e-mail vira o administrador único. A conta de suporte
   de desenvolvimento não deve ser o admin de produção.

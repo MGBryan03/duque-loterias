@@ -60,14 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Falha ao ler papéis = nenhum papel vindo do banco (fail-closed).
       // Admin só para o e-mail da allowlist do ambiente, confirmado;
       // linha ADMIN de outro e-mail é ignorada (servidor/RLS manda).
+      // Erro ao ler user_roles não anula a allowlist do ambiente: a
+      // interface abre para o admin configurado e o RLS do servidor
+      // decide cada query. Sem allowlist, continua fail-closed.
       setRoles(
-        error
-          ? []
-          : effectiveRoles(
-              (data ?? []).map((r) => r.role as AppRole),
-              next.user.email,
-              Boolean(next.user.email_confirmed_at),
-            ),
+        effectiveRoles(
+          error ? [] : (data ?? []).map((r) => r.role as AppRole),
+          next.user.email,
+          Boolean(next.user.email_confirmed_at),
+        ),
       );
       setLoading(false);
     }
