@@ -46,11 +46,12 @@ func basePayload() map[string]any {
 func hsVerifier(t *testing.T) *Verifier {
 	t.Helper()
 	v, err := NewVerifier(Config{
-		HMACSecret: testSecret,
-		Issuer:     "https://idp.example/auth/v1",
-		Audience:   "authenticated",
-		Leeway:     30 * time.Second,
-		Now:        func() time.Time { return testNow },
+		HMACSecret:     testSecret,
+		SoleAdminEmail: "suporte@duqueloterias.com",
+		Issuer:         "https://idp.example/auth/v1",
+		Audience:       "authenticated",
+		Leeway:         30 * time.Second,
+		Now:            func() time.Time { return testNow },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -146,9 +147,10 @@ func TestUserMetadataNuncaConcedePapel(t *testing.T) {
 	}
 }
 
-func TestScopeExplicitoSemPapel(t *testing.T) {
+func TestScopeAdministrativoExplicitoForaDaAllowlistRemovido(t *testing.T) {
 	p := basePayload()
-	p["scope"] = "draws:lock"
+	p["email"] = "operador@empresa.com"
+	p["scope"] = "draws:lock tickets:create"
 	p["terminal_id"] = "term-9"
 	token := signHS(t, testSecret, map[string]any{"alg": "HS256", "typ": "JWT"}, p)
 
@@ -156,8 +158,53 @@ func TestScopeExplicitoSemPapel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !claims.HasScope(ScopeDrawsLock) || claims.HasScope(ScopeDrawsExecute) {
-		t.Fatalf("escopos inesperados: %+v", claims.Scopes)
+	if claims.HasScope(ScopeDrawsLock) || claims.HasScope(ScopeDrawsExecute) {
+		t.Fatalf("escopo administrativo fora da allowlist: %+v", claims.Scopes)
+	}
+	if !claims.HasScope(ScopeTicketsCreate) {
+		t.Fatalf("escopo operacional deveria permanecer: %+v", claims.Scopes)
+	}
+}
+
+func TestSoleAdminEmailTemTodasFuncoesEOutroAdminNao(t *testing.T) {
+	// Conta da allowlist do ambiente: todas as funções, mesmo sem claim de papel.
+	p := basePayload()
+	p["email"] = " Suporte@DuqueLoterias.com "
+	token := signHS(t, testSecret, map[string]any{"alg": "HS256", "typ": "JWT"}, p)
+	claims, err := hsVerifier(t).Verify(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !claims.IsAdmin() || !claims.HasRole(RoleSuperAdmin, RoleAdmin) ||
+		!claims.HasScope(ScopeDrawsLock) || !claims.HasScope(ScopeDrawsExecute) ||
+		!claims.AllowsTerminal("qualquer") {
+		t.Fatalf("admin único sem todas as funções: %+v", claims)
+	}
+
+	// Outro e-mail com claim SUPER_ADMIN assinada: admin removido.
+	p = basePayload()
+	p["email"] = "outro@empresa.com"
+	p["roles"] = []string{"SUPER_ADMIN", "OPERATOR"}
+	token = signHS(t, testSecret, map[string]any{"alg": "HS256", "typ": "JWT"}, p)
+	claims, err = hsVerifier(t).Verify(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.IsAdmin() || claims.HasScope(ScopeDrawsExecute) || !claims.HasRole(RoleOperator) {
+		t.Fatalf("outro e-mail manteve admin: %+v", claims)
+	}
+
+	// E-mail da allowlist explicitamente não verificado: sem admin.
+	p = basePayload()
+	p["email"] = "suporte@duqueloterias.com"
+	p["email_verified"] = false
+	token = signHS(t, testSecret, map[string]any{"alg": "HS256", "typ": "JWT"}, p)
+	claims, err = hsVerifier(t).Verify(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.IsAdmin() {
+		t.Fatalf("e-mail não verificado virou admin: %+v", claims)
 	}
 }
 
@@ -165,14 +212,20 @@ func TestNewVerifierFailClosed(t *testing.T) {
 	if _, err := NewVerifier(Config{}); err == nil {
 		t.Fatal("sem fonte de chave deveria falhar")
 	}
-	if _, err := NewVerifier(Config{JWKSURL: "https://idp.example/jwks", HMACSecret: testSecret}); err == nil {
+	if _, err := NewVerifier(Config{JWKSURL: "https://idp.example/jwks", HMACSecret: testSecret, SoleAdminEmail: "suporte@duqueloterias.com"}); err == nil {
 		t.Fatal("duas fontes de chave deveria falhar")
 	}
-	if _, err := NewVerifier(Config{HMACSecret: []byte("curto")}); err == nil {
+	if _, err := NewVerifier(Config{HMACSecret: []byte("curto"), SoleAdminEmail: "suporte@duqueloterias.com"}); err == nil {
 		t.Fatal("segredo curto deveria falhar")
 	}
-	if _, err := NewVerifier(Config{JWKSURL: "http://idp.example/jwks"}); err == nil {
+	if _, err := NewVerifier(Config{JWKSURL: "http://idp.example/jwks", SoleAdminEmail: "suporte@duqueloterias.com"}); err == nil {
 		t.Fatal("JWKS http fora de localhost deveria falhar")
+	}
+	if _, err := NewVerifier(Config{HMACSecret: testSecret}); err == nil {
+		t.Fatal("sem SOLE_ADMIN_EMAIL deveria falhar")
+	}
+	if _, err := NewVerifier(Config{HMACSecret: testSecret, SoleAdminEmail: "invalido"}); err == nil {
+		t.Fatal("SOLE_ADMIN_EMAIL inválido deveria falhar")
 	}
 }
 
@@ -214,6 +267,7 @@ func TestVerifyJWKSRSA(t *testing.T) {
 	defer srv.Close()
 
 	v, err := NewVerifier(Config{
+		SoleAdminEmail: "suporte@duqueloterias.com",
 		JWKSURL:        srv.URL, // http em 127.0.0.1: permitido p/ teste/dev
 		Issuer:         "https://idp.example/auth/v1",
 		Audience:       "authenticated",
@@ -225,6 +279,7 @@ func TestVerifyJWKSRSA(t *testing.T) {
 	}
 
 	p := basePayload()
+	p["email"] = "suporte@duqueloterias.com"
 	p["roles"] = []string{"ADMIN"}
 	token := signRS(t, key, "key-1", p)
 	claims, err := v.Verify(context.Background(), token)
@@ -256,7 +311,7 @@ func TestVerifyJWKSIndisponivelFailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := NewVerifier(Config{JWKSURL: srv.URL, Now: func() time.Time { return testNow }})
+	v, err := NewVerifier(Config{JWKSURL: srv.URL, SoleAdminEmail: "suporte@duqueloterias.com", Now: func() time.Time { return testNow }})
 	if err != nil {
 		t.Fatal(err)
 	}

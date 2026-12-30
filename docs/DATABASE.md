@@ -1,18 +1,18 @@
 # Banco de dados — Duque Loterias
 
 > Auditoria em 2026-12-30 (HEAD `5bc6a44`). Migrations `0000`–`0003`
-> versionadas; `0004` corretiva criada e **não aplicada**. Nenhum
+> versionadas; `0004` e `0005` corretivas criadas e **não aplicadas**. Nenhum
 > `.env` foi lido e nenhum banco remoto foi acessado neste escopo:
 > afirmações sobre o remoto vêm dos tipos gerados e das rotas.
 
 ## Fontes e divergência (o problema central)
 
-| Fonte | O que mostra |
-|---|---|
-| `drizzle/migrations/0000`–`0003` | 10 tabelas, enums, RPCs de emissão/sorteio, seed demo, bootstrap de admin. |
-| `src/integrations/supabase/types.ts` | As 10 tabelas **mais** `banca_cambistas`, colunas extras em `tickets` (`cambista_id`, `commission_amount`, `net_amount`, `dados_aposta`, `prize_won`) e RPC `create_ticket_v2` — prova de drift remoto fora do versionamento. |
-| `src/routes/*` | Além disso: `banca_audit_logs`, `terminal_commissions`, `banca_daily_ledger`, `recolhes`, `linhas`, `force_save_result` e colunas como `terminals.linha_id/cambista_atual/max_cash_limit/serial_number/activation_key/model_name/hardware_status`, `lottery_types.state_uf`, `tickets.cambista_usuario`, `banca_cambistas.terminal_id`. |
-| `drizzle/schema.ts` + snapshots | Vazios. Drizzle não modela o schema; `drizzle-kit check` passa porque não há o que comparar. Journal/snapshot da `0004` seguem o mesmo padrão vazio — registrar a migration, **não** descrever o schema. |
+| Fonte                                | O que mostra                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `drizzle/migrations/0000`–`0003`     | 10 tabelas, enums, RPCs de emissão/sorteio, seed demo, bootstrap de admin.                                                                                                                                                                                                                                                              |
+| `src/integrations/supabase/types.ts` | As 10 tabelas **mais** `banca_cambistas`, colunas extras em `tickets` (`cambista_id`, `commission_amount`, `net_amount`, `dados_aposta`, `prize_won`) e RPC `create_ticket_v2` — prova de drift remoto fora do versionamento.                                                                                                           |
+| `src/routes/*`                       | Além disso: `banca_audit_logs`, `terminal_commissions`, `banca_daily_ledger`, `recolhes`, `linhas`, `force_save_result` e colunas como `terminals.linha_id/cambista_atual/max_cash_limit/serial_number/activation_key/model_name/hardware_status`, `lottery_types.state_uf`, `tickets.cambista_usuario`, `banca_cambistas.terminal_id`. |
+| `drizzle/schema.ts` + snapshots      | Vazios. Drizzle não modela o schema; `drizzle-kit check` passa porque não há o que comparar. Journal/snapshot da `0004` seguem o mesmo padrão vazio — registrar a migration, **não** descrever o schema.                                                                                                                                |
 
 Conclusão: antes de aplicar qualquer coisa em produção, inventariar o
 remoto (tabelas, colunas, policies, grants, funções com
@@ -61,15 +61,15 @@ nullable, sem default financeiro), FKs/índices guardados, unicidade
 **Não** criado por não ser derivável sem inventar regra financeira/
 operacional (lacunas documentadas, não schema inventado):
 
-| Lacuna | Por que não derivável | Decisão necessária |
-|---|---|---|
-| `banca_daily_ledger` | Colunas de leitura existem na rota, mas escritor, chave de unicidade, semântica de snapshot/hash e regra de congelamento são desconhecidos. | Desenhar fechamento diário (quem fecha, quando, idempotência, estorno) antes de criar. Se já existir no remoto, a 0004 só força RLS + leitura admin/auditor. |
-| `banca_audit_logs` | Duplica `audit_logs` com outro formato (`details`, `operator_user`, `terminal_code`, `new_values`); escritores desconhecidos. | Consolidar numa trilha só ou mapear escritores; não criar segunda trilha por chute. |
-| `force_save_result` | Semântica é "forçar": estados aceitos, apuração de prêmios e auditoria desconhecidos. | Auditar corpo remoto; substituir por publicação com máquina de estados. 0004 revoga EXECUTE de `authenticated`. |
-| Corpo de `create_ticket_v2` | Calcula (presumivelmente) comissão/líquido/prêmio e aceita `cambista_usuario` do cliente; argumentos da rota (`amount`, `bet_data`, ...) divergem dos tipos (`_amount`, `_bet_data`, ...), então ou há overload remoto ou a chamada falha. | Ler `pg_get_functiondef`, versionar o corpo corrigido em migration própria com checagem de cambista/sessão e regra de comissão aprovada. |
-| Semântica de `commission_rate` | % ou fração, teto e arredondamento não constam do código. | Regra de negócio escrita + testes antes de qualquer cálculo. |
-| `terminals.activation_key` | Chave em texto puro é desenho inseguro. | Provisionamento com hash/rotação por terminal. |
-| Status `CREATED` de concurso | Não existe no enum; rota filtra por ele. | Corrigir rota ou ampliar enum com máquina de estados. |
+| Lacuna                         | Por que não derivável                                                                                                                                                                                                                      | Decisão necessária                                                                                                                                           |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `banca_daily_ledger`           | Colunas de leitura existem na rota, mas escritor, chave de unicidade, semântica de snapshot/hash e regra de congelamento são desconhecidos.                                                                                                | Desenhar fechamento diário (quem fecha, quando, idempotência, estorno) antes de criar. Se já existir no remoto, a 0004 só força RLS + leitura admin/auditor. |
+| `banca_audit_logs`             | Duplica `audit_logs` com outro formato (`details`, `operator_user`, `terminal_code`, `new_values`); escritores desconhecidos.                                                                                                              | Consolidar numa trilha só ou mapear escritores; não criar segunda trilha por chute.                                                                          |
+| `force_save_result`            | Semântica é "forçar": estados aceitos, apuração de prêmios e auditoria desconhecidos.                                                                                                                                                      | Auditar corpo remoto; substituir por publicação com máquina de estados. 0004 revoga EXECUTE de `authenticated`.                                              |
+| Corpo de `create_ticket_v2`    | Calcula (presumivelmente) comissão/líquido/prêmio e aceita `cambista_usuario` do cliente; argumentos da rota (`amount`, `bet_data`, ...) divergem dos tipos (`_amount`, `_bet_data`, ...), então ou há overload remoto ou a chamada falha. | Ler `pg_get_functiondef`, versionar o corpo corrigido em migration própria com checagem de cambista/sessão e regra de comissão aprovada.                     |
+| Semântica de `commission_rate` | % ou fração, teto e arredondamento não constam do código.                                                                                                                                                                                  | Regra de negócio escrita + testes antes de qualquer cálculo.                                                                                                 |
+| `terminals.activation_key`     | Chave em texto puro é desenho inseguro.                                                                                                                                                                                                    | Provisionamento com hash/rotação por terminal.                                                                                                               |
+| Status `CREATED` de concurso   | Não existe no enum; rota filtra por ele.                                                                                                                                                                                                   | Corrigir rota ou ampliar enum com máquina de estados.                                                                                                        |
 
 ## Matriz de acesso após a 0004
 
@@ -78,16 +78,17 @@ plataforma, só servidor/operador. Dono das funções `SECURITY DEFINER`:
 policy explícita por tabela (necessária com `FORCE RLS`; não é acesso
 via PostgREST).
 
-| Tabela | SELECT | INSERT/UPDATE/DELETE direto |
-|---|---|---|
-| `profiles` | próprio, admin, auditor | próprio (update), admin |
-| `user_roles` | próprio, admin, auditor | só `SUPER_ADMIN` |
-| `retailers`, `terminals`, `lottery_types`, `draws` | staff | admin (exceto `draws`: só RPC) |
-| `terminal_heartbeats`, `audit_logs` | admin, auditor | ninguém (só RPC/definer) |
-| `tickets` | admin, auditor, operador dono | ninguém (só RPC/definer) |
-| `system_settings`, `terminal_commissions`, `recolhes`, `linhas` | admin, auditor | admin |
-| `banca_cambistas` | admin, auditor (colunas seguras) | admin; `senha_texto` só escrita p/ hash, nunca leitura |
-| Outra tabela real existente | admin, auditor | ninguém até revisar |
+| Tabela                                                          | SELECT                           | INSERT/UPDATE/DELETE direto                                               |
+| --------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------- |
+| `profiles`                                                      | próprio, admin, auditor          | próprio (update), admin                                                   |
+| `user_roles`                                                    | próprio, admin, auditor          | só admin único (`SUPER_ADMIN` da allowlist); guard bloqueia segundo admin |
+| `sole_admin_allowlist` (0005)                                   | ninguém via API                  | só `set_sole_admin_email` (service_role/SQL ou admin único atual)         |
+| `retailers`, `terminals`, `lottery_types`, `draws`              | staff                            | admin (exceto `draws`: só RPC)                                            |
+| `terminal_heartbeats`, `audit_logs`                             | admin, auditor                   | ninguém (só RPC/definer)                                                  |
+| `tickets`                                                       | admin, auditor, operador dono    | ninguém (só RPC/definer)                                                  |
+| `system_settings`, `terminal_commissions`, `recolhes`, `linhas` | admin, auditor                   | admin                                                                     |
+| `banca_cambistas`                                               | admin, auditor (colunas seguras) | admin; `senha_texto` só escrita p/ hash, nunca leitura                    |
+| Outra tabela real existente                                     | admin, auditor                   | ninguém até revisar                                                       |
 
 Funções executáveis por `authenticated`: helpers de papel,
 `create_ticket`, `create_ticket_v2` (até auditoria do corpo),
@@ -141,8 +142,23 @@ FROM public.banca_cambistas;
 
 Testes de papel (via API, não só SQL): `anon` negado em `draws` e
 `verify_ticket`; usuário sem papel negado; `AUDITOR` lê e não escreve;
-`OPERATOR` emite via RPC e lê só os próprios bilhetes; `ADMIN` não
-altera `user_roles`; `SUPER_ADMIN` altera. Registrar evidências.
+`OPERATOR` emite via RPC e lê só os próprios bilhetes; só o e-mail da
+allowlist confirmado é `ADMIN`/`SUPER_ADMIN`; outro e-mail com linha
+admin antiga é negado; `INSERT`/`DELETE` manual de papel admin fora da
+rotação falha. Registrar evidências.
+
+## Administrador único configurável (0005, não aplicada)
+
+`sole_admin_allowlist` é singleton e nasce vazia (fail-closed).
+Desenvolvimento define a conta de suporte pelo seed
+`drizzle/seeds/dev_admin_allowlist.sql` (nunca em produção); produção
+define o e-mail próprio do cliente com `set_sole_admin_email(...)` via
+service_role/SQL controlado ou pelo admin único atual, alinhando
+`SOLE_ADMIN_EMAIL` (Go) e `VITE_SOLE_ADMIN_EMAIL` (web). A 0005 revoga
+papéis admin fora da allowlist, vincula a conta configurada quando ela
+existe/é criada/confirmada e bloqueia segundo admin. Procedimento
+completo em `SECURITY.md`. Aplicar 0004+0005 e configurar a allowlist
+na mesma janela, após inventário e backup com restore testado.
 
 ## Convenções futuras
 

@@ -22,11 +22,19 @@ var secret = []byte("segredo-de-teste-com-mais-de-32-bytes!!")
 func token(t *testing.T, roles []string, terminalIDs []string) string {
 	t.Helper()
 	now := time.Now()
+	// Só a conta da allowlist do ambiente exerce papel administrativo.
+	email := "operador@empresa.com"
+	for _, role := range roles {
+		if role == "SUPER_ADMIN" || role == "ADMIN" {
+			email = "suporte@duqueloterias.com"
+		}
+	}
 	header, _ := json.Marshal(map[string]any{"alg": "HS256", "typ": "JWT"})
 	payload, _ := json.Marshal(map[string]any{
 		"sub":          "user-1",
 		"exp":          now.Add(time.Hour).Unix(),
 		"iat":          now.Add(-time.Minute).Unix(),
+		"email":        email,
 		"roles":        roles,
 		"terminal_ids": terminalIDs,
 	})
@@ -41,7 +49,7 @@ func token(t *testing.T, roles []string, terminalIDs []string) string {
 // e health — requisições autorizadas que chegariam ao banco não são usadas.
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
-	verifier, err := auth.NewVerifier(auth.Config{HMACSecret: secret})
+	verifier, err := auth.NewVerifier(auth.Config{HMACSecret: secret, SoleAdminEmail: "suporte@duqueloterias.com"})
 	if err != nil {
 		t.Fatal(err)
 	}

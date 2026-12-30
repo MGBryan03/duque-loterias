@@ -572,6 +572,8 @@ export type Database = {
       };
       is_admin: { Args: { _user_id: string }; Returns: boolean };
       is_staff: { Args: { _user_id: string }; Returns: boolean };
+      is_sole_admin_user: { Args: { _user_id: string }; Returns: boolean };
+      set_sole_admin_email: { Args: { _email: string }; Returns: string };
       lock_draw: {
         Args: { _draw_id: string };
         Returns: {

@@ -46,12 +46,13 @@ func main() {
 
 	// Fail closed: sem verificador JWT válido o serviço não sobe.
 	verifier, err := auth.NewVerifier(auth.Config{
-		JWKSURL:      cfg.JWKSURL,
-		HMACSecret:   []byte(cfg.JWTHMACSecret),
-		Issuer:       cfg.JWTIssuer,
-		Audience:     cfg.JWTAudience,
-		Leeway:       cfg.JWTLeeway,
-		JWKSCacheTTL: cfg.JWKSCacheTTL,
+		JWKSURL:        cfg.JWKSURL,
+		HMACSecret:     []byte(cfg.JWTHMACSecret),
+		Issuer:         cfg.JWTIssuer,
+		Audience:       cfg.JWTAudience,
+		Leeway:         cfg.JWTLeeway,
+		JWKSCacheTTL:   cfg.JWKSCacheTTL,
+		SoleAdminEmail: cfg.SoleAdminEmail,
 	})
 	if err != nil {
 		log.Fatalf("autenticacao invalida: %v", err)

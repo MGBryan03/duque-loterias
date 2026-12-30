@@ -79,6 +79,7 @@ var roleScopes = map[string][]string{
 // Claims é o resultado autenticado e autorizado de um JWT válido.
 type Claims struct {
 	Subject     string
+	Email       string
 	Issuer      string
 	Audience    []string
 	Roles       []string
@@ -145,6 +146,10 @@ type Config struct {
 	JWKSMinRefresh time.Duration
 	HTTPClient     *http.Client
 	Now            func() time.Time
+	// SoleAdminEmail é o único e-mail administrador deste ambiente
+	// (allowlist configurável). Obrigatório: sem ele, ninguém é admin
+	// e o verificador nem é construído (fail closed).
+	SoleAdminEmail string
 }
 
 type Verifier struct {
@@ -165,6 +170,10 @@ const (
 )
 
 func NewVerifier(cfg Config) (*Verifier, error) {
+	cfg.SoleAdminEmail = strings.ToLower(strings.TrimSpace(cfg.SoleAdminEmail))
+	if !validEmail(cfg.SoleAdminEmail) {
+		return nil, errors.New("auth: SOLE_ADMIN_EMAIL obrigatório e válido (único administrador do ambiente)")
+	}
 	hasJWKS := strings.TrimSpace(cfg.JWKSURL) != ""
 	hasSecret := len(cfg.HMACSecret) > 0
 	if hasJWKS == hasSecret {
@@ -197,6 +206,16 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 		cfg.Now = time.Now
 	}
 	return &Verifier{cfg: cfg}, nil
+}
+
+func validEmail(email string) bool {
+	if email == "" || strings.ContainsAny(email, " \t\r\n") {
+		return false
+	}
+	local, domain, ok := strings.Cut(email, "@")
+	return ok && local != "" && strings.Contains(domain, ".") &&
+		!strings.HasPrefix(domain, ".") && !strings.HasSuffix(domain, ".") &&
+		!strings.Contains(domain, "@")
 }
 
 func validateJWKSURL(raw string) error {
@@ -615,8 +634,11 @@ func (v *Verifier) claimsFromPayload(p map[string]any) (Claims, error) {
 		}
 	}
 
+	email, _ := p["email"].(string)
+	email = strings.ToLower(strings.TrimSpace(email))
 	claims := Claims{
 		Subject:   sub,
+		Email:     email,
 		Issuer:    iss,
 		Audience:  aud,
 		ExpiresAt: exp,
@@ -627,14 +649,50 @@ func (v *Verifier) claimsFromPayload(p map[string]any) (Claims, error) {
 	}
 	// user_metadata é ignorado de propósito: é editável pelo usuário.
 
-	claims.Roles = dedupe(claims.Roles)
+	// Administrador único por ambiente: papel/escopo administrativo de
+	// qualquer outro e-mail é removido, mesmo se a claim vier assinada
+	// (linha antiga, app_metadata desatualizado). O e-mail da allowlist
+	// recebe todas as funções. E-mail explicitamente não verificado em
+	// claim confiável (topo/app_metadata) não exerce admin; a confirmação
+	// também é exigida no banco/RLS e deve ser exigida no provedor Auth.
+	soleAdmin := email != "" && email == v.cfg.SoleAdminEmail &&
+		!explicitlyUnverified(p)
+	roles := make([]string, 0, len(claims.Roles)+2)
+	for _, role := range claims.Roles {
+		if (role == RoleSuperAdmin || role == RoleAdmin) && !soleAdmin {
+			continue
+		}
+		roles = append(roles, role)
+	}
+	if soleAdmin {
+		roles = append([]string{RoleSuperAdmin, RoleAdmin}, roles...)
+	}
+	claims.Roles = dedupe(roles)
 	claims.TerminalIDs = dedupe(claims.TerminalIDs)
-	scopes := dedupe(claims.Scopes)
+	scopes := make([]string, 0, len(claims.Scopes))
+	for _, scope := range dedupe(claims.Scopes) {
+		if (scope == ScopeDrawsLock || scope == ScopeDrawsExecute) && !soleAdmin {
+			continue
+		}
+		scopes = append(scopes, scope)
+	}
 	for _, role := range claims.Roles {
 		scopes = append(scopes, roleScopes[role]...)
 	}
 	claims.Scopes = dedupe(scopes)
 	return claims, nil
+}
+
+func explicitlyUnverified(p map[string]any) bool {
+	if v, ok := p["email_verified"].(bool); ok && !v {
+		return true
+	}
+	if meta, ok := p["app_metadata"].(map[string]any); ok {
+		if v, ok := meta["email_verified"].(bool); ok && !v {
+			return true
+		}
+	}
+	return false
 }
 
 // collectAuthorization extrai papéis/escopos/vínculo de terminal de um mapa

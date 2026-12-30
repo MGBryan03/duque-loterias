@@ -22,9 +22,11 @@ no provedor de hospedagem. **Nunca versione `.env` nem valores de segredos**
 (o `.gitignore` cobre `.env*`, exceto `.env.example`, que tem só nomes).
 
 Variáveis do frontend: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
-(apenas a chave publicável/anon). Variáveis de servidor e demais nomes estão
-em `.env.example`. Sem as variáveis do frontend, a aplicação falha ao iniciar
-com mensagem indicando o que falta — não há URL/chave hardcoded no código.
+(apenas a chave publicável/anon) e `VITE_SOLE_ADMIN_EMAIL` (único e-mail
+administrador deste ambiente; ver "Acesso e permissões"). Variáveis de
+servidor e demais nomes estão em `.env.example`. Sem as variáveis do
+frontend, a aplicação falha ao iniciar com mensagem indicando o que falta —
+não há URL/chave hardcoded no código.
 
 ## Acesso e permissões
 
@@ -35,7 +37,15 @@ com mensagem indicando o que falta — não há URL/chave hardcoded no código.
 - Portal: somente equipe (`SUPER_ADMIN`, `ADMIN`, `OPERATOR`, `AUDITOR`).
   Conta autenticada sem papel de equipe vê tela de acesso negado.
 - `Configurações` (`/settings`) e a publicação de resultados (`/results`)
-  exigem `ADMIN`/`SUPER_ADMIN`.
+  exigem o administrador único do ambiente.
+- **Administrador único configurável:** só o e-mail de
+  `VITE_SOLE_ADMIN_EMAIL` (confirmado) tem todas as funções. Em
+  desenvolvimento/teste é a conta de suporte simulando o cliente; em
+  produção é o e-mail próprio do cliente. O mesmo e-mail precisa estar
+  no banco (`set_sole_admin_email`, migration `0005` ainda não aplicada)
+  e no backend Go (`SOLE_ADMIN_EMAIL`). Linha `ADMIN` de outro e-mail é
+  ignorada. Senha nunca vai para código/`.env`/documento. Troca completa
+  em `docs/SECURITY.md`.
 - Guard de rota (`src/lib/require-staff.ts`, `beforeLoad`) bloqueia telas sem
   sessão/permissão no cliente; `AppShell` não renderiza conteúdo sem sessão
   de equipe; queries das telas só disparam com permissão.

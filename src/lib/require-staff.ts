@@ -1,6 +1,6 @@
 import { redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { isStaffRole, type AppRole } from "@/lib/roles";
+import { effectiveRoles, isStaffRole, type AppRole } from "@/lib/roles";
 
 /**
  * Guard de rota do portal administrativo (beforeLoad).
@@ -23,7 +23,13 @@ export async function requireStaff(): Promise<void> {
     .from("user_roles")
     .select("role")
     .eq("user_id", session.user.id);
-  const roles = error ? [] : (rows ?? []).map((r) => r.role as AppRole);
+  const roles = error
+    ? []
+    : effectiveRoles(
+        (rows ?? []).map((r) => r.role as AppRole),
+        session.user.email,
+        Boolean(session.user.email_confirmed_at),
+      );
   if (!isStaffRole(roles)) {
     throw redirect({ to: "/auth" });
   }

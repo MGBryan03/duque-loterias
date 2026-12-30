@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { isAdminRole, isStaffRole, type AppRole } from "@/lib/roles";
+import { effectiveRoles, isAdminRole, isStaffRole, type AppRole } from "@/lib/roles";
 
 interface AuthState {
   session: Session | null;
@@ -57,8 +57,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq("user_id", next.user.id);
       if (!active || requestId !== requestRef.current) return;
       setSession(next);
-      // Falha ao ler papéis = nenhum papel (fail-closed), nunca admin.
-      setRoles(error ? [] : (data ?? []).map((r) => r.role as AppRole));
+      // Falha ao ler papéis = nenhum papel vindo do banco (fail-closed).
+      // Admin só para o e-mail da allowlist do ambiente, confirmado;
+      // linha ADMIN de outro e-mail é ignorada (servidor/RLS manda).
+      setRoles(
+        error
+          ? []
+          : effectiveRoles(
+              (data ?? []).map((r) => r.role as AppRole),
+              next.user.email,
+              Boolean(next.user.email_confirmed_at),
+            ),
+      );
       setLoading(false);
     }
 

@@ -28,6 +28,10 @@ type Config struct {
 	JWTAudience   string
 	JWTLeeway     time.Duration
 	JWKSCacheTTL  time.Duration
+
+	// SoleAdminEmail é o único e-mail administrador deste ambiente
+	// (allowlist configurável; dev/teste e produção têm valores próprios).
+	SoleAdminEmail string
 }
 
 func Load() (Config, error) {
@@ -42,6 +46,7 @@ func Load() (Config, error) {
 		JWTAudience:    strings.TrimSpace(os.Getenv("JWT_AUDIENCE")),
 		JWTLeeway:      30 * time.Second,
 		JWKSCacheTTL:   5 * time.Minute,
+		SoleAdminEmail: strings.ToLower(strings.TrimSpace(os.Getenv("SOLE_ADMIN_EMAIL"))),
 	}
 	// JWT_SECRET é o nome usado por alguns provedores (ex.: Supabase legado).
 	if cfg.JWTHMACSecret == "" {
@@ -69,6 +74,9 @@ func Load() (Config, error) {
 	if hasSecret && len(cfg.JWTHMACSecret) < 32 {
 		return cfg, errors.New("config: JWT_HMAC_SECRET deve ter ao menos 32 caracteres")
 	}
+	if !validEmail(cfg.SoleAdminEmail) {
+		return cfg, errors.New("config: SOLE_ADMIN_EMAIL obrigatório e válido (único administrador do ambiente)")
+	}
 	if strings.ContainsAny(cfg.JWTIssuer, " \t") || strings.ContainsAny(cfg.JWTAudience, " \t") {
 		return cfg, errors.New("config: JWT_ISSUER/JWT_AUDIENCE não podem conter espaços")
 	}
@@ -93,4 +101,14 @@ func def(v, fallback string) string {
 		return fallback
 	}
 	return v
+}
+
+func validEmail(email string) bool {
+	if email == "" || strings.ContainsAny(email, " \t\r\n") {
+		return false
+	}
+	local, domain, ok := strings.Cut(email, "@")
+	return ok && local != "" && strings.Contains(domain, ".") &&
+		!strings.HasPrefix(domain, ".") && !strings.HasSuffix(domain, ".") &&
+		!strings.Contains(domain, "@")
 }

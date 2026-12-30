@@ -1,0 +1,11 @@
+-- DESENVOLVIMENTO/TESTE SOMENTE — nunca aplicar em produção.
+--
+-- Conta de suporte simulando o cliente enquanto o produto é construído.
+-- A senha NÃO fica neste arquivo nem no repositório: ela é definida e
+-- rotacionada somente no provedor de auth (Supabase Auth).
+--
+-- Produção: o cliente cria o próprio e-mail/senha e o operador define
+-- esse e-mail com set_sole_admin_email('<email-do-cliente>'), alinhando
+-- SOLE_ADMIN_EMAIL (backend Go) e VITE_SOLE_ADMIN_EMAIL (web).
+-- Ver docs/SECURITY.md, seção "Administrador único por ambiente".
+SELECT public.set_sole_admin_email('suporte@duqueloterias.com');
