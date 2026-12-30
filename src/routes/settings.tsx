@@ -1,8 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { requireStaff } from "@/lib/require-staff";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, Printer, ShieldAlert, ShieldCheck, Users, UserPlus, ToggleLeft, ToggleRight, Calendar } from "lucide-react";
+import {
+  KeyRound,
+  Printer,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+  UserPlus,
+  ToggleLeft,
+  ToggleRight,
+  Calendar,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { ReceiptPreview } from "@/components/ReceiptPreview";
@@ -22,14 +33,17 @@ import { cn } from "@/lib/utils";
 
 import { PrinterFactory } from "@/lib/printers/printer_factory";
 import type { ReceiptLayout } from "@/lib/printers/printer_service";
-import { enviarDadosParaMaquininha } from "../driverMaquina";
-import type { TerminalConfig, BilheteBichoPrint } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/settings")({
+  beforeLoad: requireStaff,
   head: () => ({
     meta: [
-      { title: "Configurações e Auditoria de Caixa — Sorteios Core" },
-      { name: "description", content: "Gerencie hardware POS, comissões de cambistas e feche relatórios históricos congelados." },
+      { title: "Configurações e Auditoria de Caixa — Duque Loterias" },
+      {
+        name: "description",
+        content:
+          "Gerencie hardware POS, comissões de cambistas e feche relatórios históricos congelados.",
+      },
     ],
   }),
   component: SettingsPage,
@@ -45,10 +59,10 @@ const SAMPLE = {
   betSummary: ["04 - 11 - 23 - 35 - 42 - 58"],
   amount: 2.5,
   issuedAt: "19/09/2026 20:41:03",
-  retailerName: "Rede Demo Centro (FICTÍCIO)",
+  retailerName: "AMOSTRA DEMO — Duque Loterias",
   terminalCode: "POS-01",
   drawAt: "19/09/2026 21:00:00",
-  bet_data: { game: "MEGA", numbers: [4, 11, 23, 35, 42, 58] }
+  bet_data: { game: "MEGA", numbers: [4, 11, 23, 35, 42, 58] },
 };
 function SettingsPage() {
   const qc = useQueryClient();
@@ -58,7 +72,7 @@ function SettingsPage() {
   const [pin, setPin] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [layout, setLayout] = useState<ReceiptLayout | null>(null);
-  
+
   const [rates, setRates] = useState<Record<string, string>>({});
   const [limits, setLimits] = useState<Record<string, string>>({});
 
@@ -69,81 +83,59 @@ function SettingsPage() {
 
   const [dataFiltro, setDataFiltro] = useState(() => new Date().toISOString().split("T")[0]);
 
-  const executarTesteImpressaoReal = async () => {
+  // O PIN e apenas uma confirmacao local adicional da tela.
+  // Nenhuma impressao (real ou simulada) e disparada a partir daqui:
+  // a pre-visualizacao ao lado e uma amostra DEMO, sem valor operacional.
+  const desbloquearComPin = () => {
     if (pin.length < 4) {
       toast.error("Informe um PIN com pelo menos 4 dígitos");
       return;
     }
     setUnlocked(true);
-
-    const codigoDoTerminalSelecionado = terminalId || "POS-01-MOCK";
-    const configuracaoDaTela: TerminalConfig = {
-      modelo_nome: "Terminal POS Android Connected",
-      serial_maquina: `SERIAL-${codigoDoTerminalSelecionado}`, 
-      sdk_identificador: sdk,
-      chave_ativacao: `KEY-AUTH-${codigoDoTerminalSelecionado}`, 
-      status_banca: 'ATIVO'
-    };
-
-    const bilheteDeTeste: BilheteBichoPrint = {
-      bilhete_id: "TKT-" + Math.floor(100000 + Math.random() * 900000),
-      concurso_id: "CONC-101",
-      data_hora: new Date().toLocaleString('pt-BR'),
-      modalidade: "Milhar",
-      palpite_numeros: "1234",
-      valor_jogado: 10.00,
-      hash_autenticacao: "sha256_simulado_v3_banca_inviolavel"
-    };
-
-    const resultado = await enviarDadosParaMaquininha(configuracaoDaTela, bilheteDeTeste);
-    if (resultado.sucesso) {
-      toast.success(resultado.mensagem);
-    } else {
-      toast.error(resultado.mensagem);
-    }
   };
 
   const terminals = useQuery({
     queryKey: ["settings-terminals"],
+    enabled: isAdmin,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("terminals")
         .select("id,code,sdk_code,printer_status,max_cash_limit")
         .order("code");
       if (error) throw error;
-      
+
       const initialLimits: Record<string, string> = {};
-      (data ?? []).forEach(t => {
+      (data ?? []).forEach((t) => {
         initialLimits[t.id] = String(t.max_cash_limit || "1000.00");
       });
-      setLimits(prev => ({ ...initialLimits, ...prev }));
+      setLimits((prev) => ({ ...initialLimits, ...prev }));
       return data ?? [];
     },
   });
 
   const commissions = useQuery({
     queryKey: ["terminal-commissions-list"],
+    enabled: isAdmin,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("terminal_commissions")
-        .select("*");
+      const { data, error } = await supabase.from("terminal_commissions").select("*");
       if (error) throw error;
-      
+
       const initialRates: Record<string, string> = {};
-      (data ?? []).forEach(c => {
+      (data ?? []).forEach((c) => {
         initialRates[c.terminal_id] = String(c.commission_rate);
       });
-      setRates(prev => ({ ...initialRates, ...prev }));
+      setRates((prev) => ({ ...initialRates, ...prev }));
       return data ?? [];
     },
   });
 
   const cambistasList = useQuery({
     queryKey: ["banca-cambistas-list"],
+    enabled: isAdmin,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("banca_cambistas")
-        .select("id, usuario, senha_texto, nome_completo, status, terminal_id, terminals(code)")
+        .select("id, usuario, nome_completo, status, terminal_id, terminals(code)")
         .order("nome_completo");
       if (error) throw error;
       return data ?? [];
@@ -152,10 +144,13 @@ function SettingsPage() {
 
   const ledgerReport = useQuery({
     queryKey: ["banca-ledger-history", dataFiltro],
+    enabled: isAdmin,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("banca_daily_ledger")
-        .select("id, data_referencia, terminal_codigo, vendas_brutas, comissoes_retidas, premios_pagos, saldo_congelado_banca, snapshot_hash, banca_cambistas(nome_completo, usuario)")
+        .select(
+          "id, data_referencia, terminal_codigo, vendas_brutas, comissoes_retidas, premios_pagos, saldo_congelado_banca, snapshot_hash, banca_cambistas(nome_completo, usuario)",
+        )
         .eq("data_referencia", dataFiltro);
       if (error) throw error;
       return data ?? [];
@@ -163,9 +158,10 @@ function SettingsPage() {
   });
 
   useEffect(() => {
-    if (!terminalId && terminals.data?.length) {
-      setTerminalId(terminals.data[0].id);
-      setSdk(terminals.data[0].sdk_code);
+    const firstTerminal = terminals.data?.[0];
+    if (!terminalId && firstTerminal) {
+      setTerminalId(firstTerminal.id);
+      setSdk(firstTerminal.sdk_code);
     }
   }, [terminals.data, terminalId]);
 
@@ -194,7 +190,7 @@ function SettingsPage() {
       const updateComm = supabase
         .from("terminal_commissions")
         .upsert({ terminal_id: tId, commission_rate: rate }, { onConflict: "terminal_id" });
-        
+
       const updateLimit = supabase
         .from("terminals")
         .update({ max_cash_limit: limit })
@@ -214,23 +210,11 @@ function SettingsPage() {
 
   const createCambista = useMutation({
     mutationFn: async () => {
-      if (!newNovoNome || !newUsuario || !newSenha) throw new Error("Preencha todos os campos");
-      const { error } = await supabase
-        .from("banca_cambistas")
-        .insert({ 
-          nome_completo: newNovoNome, 
-          usuario: newUsuario.toLowerCase().trim(), 
-          senha_texto: newSenha, 
-          terminal_id: (newTerminalLink === "" || newTerminalLink === "none") ? null : newTerminalLink 
-        });
-      if (error) throw error;
+      throw new Error(
+        "Cadastro desativado até a migration 0004 ser aplicada e a credencial do operador ser provisionada com hash no servidor.",
+      );
     },
-    onSuccess: () => {
-      toast.success("Cambista registrado!");
-      setNewNovoNome(""); setNewUsuario(""); setNewSenha(""); setNewTerminalLink("");
-      qc.invalidateQueries({ queryKey: ["banca-cambistas-list"] });
-    },
-    onError: (e: Error) => toast.error(friendlyError(e.message)),
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const toggleCambistaStatus = useMutation({
@@ -251,6 +235,7 @@ function SettingsPage() {
     <AppShell
       title="Configurações · Hardware · Impressora"
       subtitle="Área restrita a administradores"
+      adminOnly
     >
       {!isAdmin ? (
         <div className="panel flex items-start gap-3 p-5">
@@ -280,10 +265,7 @@ function SettingsPage() {
               onChange={(e) => setPin(e.target.value)}
             />
           </div>
-          <Button
-            className="w-full"
-            onClick={executarTesteImpressaoReal}
-          >
+          <Button className="w-full" onClick={desbloquearComPin}>
             Acessar Painel de Controle
           </Button>
           <p className="text-[11px] text-muted-foreground">
@@ -335,11 +317,7 @@ function SettingsPage() {
                 </Select>
               </div>
 
-              <Button 
-                className="w-full" 
-                onClick={() => save.mutate()}
-                disabled={save.isPending}
-              >
+              <Button className="w-full" onClick={() => save.mutate()} disabled={save.isPending}>
                 {save.isPending ? "Salvando..." : "Salvar Configuração no Servidor"}
               </Button>
             </div>
@@ -347,10 +325,11 @@ function SettingsPage() {
             <div className="panel space-y-4 p-5">
               <div className="flex items-center justify-between border-b pb-2">
                 <h3 className="text-sm font-semibold flex items-center gap-2">
-                  <ShieldCheck className="size-4 text-emerald-500" /> Regras Financeiras e Limites de Caixa
+                  <ShieldCheck className="size-4 text-emerald-500" /> Regras Financeiras e Limites
+                  de Caixa
                 </h3>
               </div>
-              
+
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="text-muted-foreground uppercase tracking-wider border-b border-border">
@@ -376,7 +355,9 @@ function SettingsPage() {
                               max="100"
                               className="h-8 font-mono text-center text-xs"
                               value={currentRate}
-                              onChange={(e) => setRates(prev => ({ ...prev, [t.id]: e.target.value }))}
+                              onChange={(e) =>
+                                setRates((prev) => ({ ...prev, [t.id]: e.target.value }))
+                              }
                             />
                           </td>
                           <td className="py-3 px-2 max-w-[7rem]">
@@ -386,7 +367,9 @@ function SettingsPage() {
                               min="0"
                               className="h-8 font-mono text-center text-xs font-semibold text-emerald-600"
                               value={currentLimit}
-                              onChange={(e) => setLimits(prev => ({ ...prev, [t.id]: e.target.value }))}
+                              onChange={(e) =>
+                                setLimits((prev) => ({ ...prev, [t.id]: e.target.value }))
+                              }
                             />
                           </td>
                           <td className="py-3 text-right">
@@ -396,9 +379,13 @@ function SettingsPage() {
                               className="h-7 text-[11px] border-emerald-500/30 text-emerald-500 hover:bg-emerald-500 hover:text-white font-medium"
                               disabled={saveTerminalRules.isPending}
                               onClick={() => {
-                                const numericRate = Number(rates[t.id] || 10.00);
-                                const numericLimit = Number(limits[t.id] || 1000.00);
-                                saveTerminalRules.mutate({ tId: t.id, rate: numericRate, limit: numericLimit });
+                                const numericRate = Number(rates[t.id] || 10.0);
+                                const numericLimit = Number(limits[t.id] || 1000.0);
+                                saveTerminalRules.mutate({
+                                  tId: t.id,
+                                  rate: numericRate,
+                                  limit: numericLimit,
+                                });
                               }}
                             >
                               Aplicar
@@ -426,8 +413,8 @@ function SettingsPage() {
                 <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 items-end">
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Nome Completo</Label>
-                    <Input 
-                      placeholder="Ex: Carlos Silva Centro" 
+                    <Input
+                      placeholder="Ex: Carlos Silva Centro"
                       className="h-8 text-xs"
                       value={newNovoNome}
                       onChange={(e) => setNewNovoNome(e.target.value)}
@@ -435,8 +422,8 @@ function SettingsPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Usuário (Acesso POS)</Label>
-                    <Input 
-                      placeholder="Ex: carlosh2" 
+                    <Input
+                      placeholder="Usuário do operador"
                       className="h-8 text-xs font-mono"
                       value={newUsuario}
                       onChange={(e) => setNewUsuario(e.target.value)}
@@ -444,9 +431,9 @@ function SettingsPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Senha Numérica rápida</Label>
-                    <Input 
+                    <Input
                       type="password"
-                      placeholder="Ex: 5544" 
+                      placeholder="Senha do operador"
                       className="h-8 text-xs font-mono"
                       value={newSenha}
                       onChange={(e) => setNewSenha(e.target.value)}
@@ -455,23 +442,27 @@ function SettingsPage() {
                   <div className="space-y-1.5">
                     <Label className="text-[11px]">Vincular Máquina POS</Label>
                     <Select value={newTerminalLink} onValueChange={setNewTerminalLink}>
-                      <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Opcional" /></SelectTrigger>
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Opcional" />
+                      </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Nenhuma</SelectItem>
                         {(terminals.data ?? []).map((t) => (
-                          <SelectItem key={t.id} value={t.id}>Terminal {t.code}</SelectItem>
+                          <SelectItem key={t.id} value={t.id}>
+                            Terminal {t.code}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
-                <Button 
-                  size="sm" 
+                <Button
+                  size="sm"
                   className="w-full h-8 text-xs font-bold gap-1.5 mt-2"
-                  disabled={createCambista.isPending || !newNovoNome || !newUsuario || !newSenha}
+                  disabled
                   onClick={() => createCambista.mutate()}
                 >
-                  Confirmar Cadastro de Operador
+                  Cadastro desativado até credencial com hash no servidor
                 </Button>
               </div>
 
@@ -481,28 +472,30 @@ function SettingsPage() {
                     <tr>
                       <th className="py-2">Operador / Nome</th>
                       <th className="py-2">Login POS</th>
-                      <th className="py-2">Senha</th>
                       <th className="py-2">Terminal</th>
                       <th className="py-2 text-center">Status</th>
                       <th className="py-2 text-right">Ação</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {(cambistasList.data ?? []).map((c: any) => (
+                    {(cambistasList.data ?? []).map((c) => (
                       <tr key={c.id} className="hover:bg-muted/30">
                         <td className="py-3 font-medium text-foreground">{c.nome_completo}</td>
                         <td className="py-3 font-mono text-primary font-bold">{c.usuario}</td>
-                        <td className="py-3 font-mono text-muted-foreground">••••</td>
                         <td className="py-3 font-mono text-xs">
-                          {c.terminals ? `POS — ${c.terminals.code}` : "Livre"}
+                          {(Array.isArray(c.terminals) ? c.terminals[0] : c.terminals)
+                            ? `POS — ${Array.isArray(c.terminals) ? c.terminals[0]?.code : (c.terminals as { code?: string } | null)?.code}`
+                            : "Livre"}
                         </td>
                         <td className="py-3 text-center">
-                          <span className={cn(
-                            "px-2 py-0.5 rounded-full text-[10px] font-bold border",
-                            c.status === "ATIVO" 
-                              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" 
-                              : "bg-rose-500/10 text-rose-500 border-rose-500/20"
-                          )}>
+                          <span
+                            className={cn(
+                              "px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                              c.status === "ATIVO"
+                                ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                                : "bg-rose-500/10 text-rose-500 border-rose-500/20",
+                            )}
+                          >
                             {c.status}
                           </span>
                         </td>
@@ -512,10 +505,14 @@ function SettingsPage() {
                             variant="ghost"
                             className={cn(
                               "h-7 px-2 text-xs font-medium gap-1",
-                              c.status === "ATIVO" ? "text-rose-500 hover:bg-rose-500/10" : "text-emerald-500 hover:bg-emerald-500/10"
+                              c.status === "ATIVO"
+                                ? "text-rose-500 hover:bg-rose-500/10"
+                                : "text-emerald-500 hover:bg-emerald-500/10",
                             )}
                             disabled={toggleCambistaStatus.isPending}
-                            onClick={() => toggleCambistaStatus.mutate({ cId: c.id, currentStatus: c.status })}
+                            onClick={() =>
+                              toggleCambistaStatus.mutate({ cId: c.id, currentStatus: c.status })
+                            }
                           >
                             {c.status === "ATIVO" ? (
                               <>
@@ -538,13 +535,19 @@ function SettingsPage() {
             <div className="panel space-y-4 p-5 border border-amber-500/20 bg-amber-500/5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 border-amber-500/10">
                 <h3 className="text-sm font-bold flex items-center gap-2 text-amber-700">
-                  <Calendar className="size-4" /> Livro Caixa Retroativo (Saldos Históricos Congelados)
+                  <Calendar className="size-4" /> Livro Caixa Retroativo (Saldos Históricos
+                  Congelados)
                 </h3>
                 <div className="flex items-center gap-2">
-                  <Label htmlFor="dateLedger" className="text-xs shrink-0 text-muted-foreground font-semibold">Data Base:</Label>
-                  <Input 
+                  <Label
+                    htmlFor="dateLedger"
+                    className="text-xs shrink-0 text-muted-foreground font-semibold"
+                  >
+                    Data Base:
+                  </Label>
+                  <Input
                     id="dateLedger"
-                    type="date" 
+                    type="date"
                     className="h-8 text-xs font-mono max-w-[9.5rem] bg-background"
                     value={dataFiltro}
                     onChange={(e) => setDataFiltro(e.target.value)}
@@ -565,26 +568,41 @@ function SettingsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60 font-mono">
-                    {(ledgerReport.data ?? []).map((l: any) => {
+                    {(ledgerReport.data ?? []).map((l) => {
                       const finalBalance = Number(l.saldo_congelado_banca || 0);
-                      const operadorNome = l.banca_cambistas?.nome_completo || "Operador Desconectado";
+                      const operadorNome =
+                        (Array.isArray(l.banca_cambistas)
+                          ? l.banca_cambistas[0]?.nome_completo
+                          : (l.banca_cambistas as { nome_completo?: string } | null)
+                              ?.nome_completo) || "Operador Desconectado";
                       return (
                         <tr key={l.id} className="hover:bg-muted/20">
                           <td className="py-3 font-sans">
                             <span className="font-bold text-foreground">{operadorNome}</span>
-                            <span className="text-[10px] block text-muted-foreground">POS: {l.terminal_codigo}</span>
+                            <span className="text-[10px] block text-muted-foreground">
+                              POS: {l.terminal_codigo}
+                            </span>
                           </td>
-                          <td className="py-3 text-right text-foreground">{brl(l.vendas_brutas)}</td>
-                          <td className="py-3 text-right text-amber-600">-{brl(l.comissoes_retidas)}</td>
+                          <td className="py-3 text-right text-foreground">
+                            {brl(l.vendas_brutas)}
+                          </td>
+                          <td className="py-3 text-right text-amber-600">
+                            -{brl(l.comissoes_retidas)}
+                          </td>
                           <td className="py-3 text-right text-rose-500">-{brl(l.premios_pagos)}</td>
-                          <td className={cn(
-                            "py-3 text-right font-bold",
-                            finalBalance >= 0 ? "text-emerald-600" : "text-rose-600"
-                          )}>
+                          <td
+                            className={cn(
+                              "py-3 text-right font-bold",
+                              finalBalance >= 0 ? "text-emerald-600" : "text-rose-600",
+                            )}
+                          >
                             {brl(finalBalance)}
                           </td>
                           <td className="py-3 text-center">
-                            <span className="bg-zinc-500/10 text-muted-foreground px-2 py-0.5 rounded text-[9px] block max-w-[6rem] mx-auto truncate" title={l.snapshot_hash}>
+                            <span
+                              className="bg-zinc-500/10 text-muted-foreground px-2 py-0.5 rounded text-[9px] block max-w-[6rem] mx-auto truncate"
+                              title={l.snapshot_hash}
+                            >
                               {l.snapshot_hash?.substring(0, 8)}...
                             </span>
                           </td>
@@ -593,7 +611,10 @@ function SettingsPage() {
                     })}
                     {(ledgerReport.data ?? []).length === 0 && (
                       <tr>
-                        <td colSpan={6} className="text-center py-6 text-muted-foreground italic font-sans">
+                        <td
+                          colSpan={6}
+                          className="text-center py-6 text-muted-foreground italic font-sans"
+                        >
                           Nenhum caixa congelado ou fechado para a data selecionada.
                         </td>
                       </tr>
@@ -607,13 +628,16 @@ function SettingsPage() {
           {/* PRÉ-VISUALIZAÇÃO DA BOBINA TÉRMICA DE AMOSTRA */}
           <div className="space-y-4">
             <h3 className="text-sm font-semibold flex items-center gap-2">
-              <Printer className="size-4" /> Pré-visualização da Bobina Térmica
+              <Printer className="size-4" /> Pré-visualização DEMO da Bobina Térmica (amostra, sem
+              impressão)
             </h3>
             <div className="bg-white text-black p-4 rounded-md shadow-inner border border-gray-200 min-h-[300px]">
               {layout ? (
                 <ReceiptPreview layout={layout} />
               ) : (
-                <p className="text-xs text-gray-400 text-center pt-20">Carregando layout do driver...</p>
+                <p className="text-xs text-gray-400 text-center pt-20">
+                  Carregando layout do driver...
+                </p>
               )}
             </div>
           </div>

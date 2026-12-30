@@ -3,36 +3,48 @@ import 'package:flutter/services.dart';
 import 'printer_service.dart';
 import 'generic_printer.dart';
 
-/// Ponte para o SDK nativo do fabricante. Quando o canal nativo não está
-/// disponível (emulador, navegador, POS sem SDK instalado), a impressão cai
-/// automaticamente para o layout genérico em memória — fallback seguro, sem
-/// simular uma impressão bem-sucedida em hardware.
+/// Ponte para o SDK nativo do fabricante via MethodChannel
+/// (`sorteios.core/printer`).
+///
+/// Fail closed: se o canal nativo não existe (emulador, POS sem SDK), se o
+/// driver retorna erro ou se não confirma com `true`, a impressão LANÇA
+/// [PrinterException]. Nunca devolve sucesso físico sem confirmação — o
+/// layout em memória sozinho não é cupom impresso.
+///
+/// Contrato do lado nativo: `initialize` → bool, `status` → nome do
+/// PrinterStatus, `print` → `true` somente depois de imprimir no papel.
 class NativePrinterService implements PrinterService {
   NativePrinterService({
     required this.sdkCode,
     required int columns,
     required List<String> header,
     String divider = '-',
-  }) : _fallback = GenericPrinterService(
+    MethodChannel channel = const MethodChannel('sorteios.core/printer'),
+  })  : _channel = channel,
+        _layout = GenericPrinterService(
           sdkCode: sdkCode,
           columns: columns,
           header: header,
           divider: divider,
         );
 
-  static const MethodChannel _channel = MethodChannel('sorteios.core/printer');
+  final MethodChannel _channel;
 
   @override
   final String sdkCode;
-  final GenericPrinterService _fallback;
+  final GenericPrinterService _layout;
   bool _nativeAvailable = false;
 
   @override
+  bool get isDemo => false;
+
+  @override
   Future<void> initialize() async {
-    await _fallback.initialize();
+    await _layout.initialize();
     try {
       _nativeAvailable =
-          await _channel.invokeMethod<bool>('initialize', {'sdk': sdkCode}) ?? false;
+          await _channel.invokeMethod<bool>('initialize', {'sdk': sdkCode}) ??
+              false;
     } on PlatformException {
       _nativeAvailable = false;
     } on MissingPluginException {
@@ -51,40 +63,93 @@ class NativePrinterService implements PrinterService {
       );
     } on PlatformException {
       return PrinterStatus.error;
+    } on MissingPluginException {
+      _nativeAvailable = false;
+      return PrinterStatus.unknown;
     }
   }
 
   @override
-  Future<ReceiptLayout> printTicket(ReceiptTicket ticket) async {
-    final layout = await _fallback.printTicket(ticket);
+  Future<PrintResult> printTicket(ReceiptTicket ticket) async {
+    final layout = _layout.buildTicketLayout(ticket);
     await _send(layout);
-    return layout;
+    return PrintResult(layout: layout, physicallyPrinted: true, isDemo: false);
   }
 
   @override
-  Future<ReceiptLayout> printTest() async {
-    final layout = await _fallback.printTest();
+  Future<PrintResult> printTest() async {
+    final layout = _layout.buildTestLayout();
     await _send(layout);
-    return layout;
+    return PrintResult(layout: layout, physicallyPrinted: true, isDemo: false);
   }
 
   Future<void> _send(ReceiptLayout layout) async {
-    if (!_nativeAvailable) return;
+    if (!_nativeAvailable) {
+      throw PrinterException(
+        'Impressora $sdkCode indisponível neste terminal (driver nativo '
+        'não respondeu). Nenhum cupom foi impresso.',
+      );
+    }
+    final bool? confirmed;
     try {
-      await _channel.invokeMethod('print', {
+      confirmed = await _channel.invokeMethod<bool>('print', {
         'sdk': sdkCode,
         'columns': layout.columns,
         'lines': layout.lines,
         'qr': layout.qrPayload,
       });
-    } on PlatformException {
+    } on PlatformException catch (e) {
       _nativeAvailable = false;
+      throw PrinterException(
+        'Falha de impressão ($sdkCode): ${e.message ?? e.code}. '
+        'Nenhum cupom foi confirmado.',
+      );
+    } on MissingPluginException {
+      _nativeAvailable = false;
+      throw PrinterException(
+        'Driver de impressão $sdkCode não instalado. Nenhum cupom foi impresso.',
+      );
+    }
+    if (confirmed != true) {
+      throw PrinterException(
+        'Impressora $sdkCode não confirmou a impressão. '
+        'Verifique papel/conexão antes de reimprimir.',
+      );
     }
   }
 
   @override
   Future<void> dispose() async {
     _nativeAvailable = false;
-    await _fallback.dispose();
+    await _layout.dispose();
   }
+}
+
+/// Driver desconhecido ou demo fora de DEMO_MODE: tudo falha explicitamente
+/// em vez de cair silenciosamente num layout em memória.
+class UnavailablePrinterService implements PrinterService {
+  UnavailablePrinterService(this.sdkCode, this.reason);
+
+  @override
+  final String sdkCode;
+  final String reason;
+
+  @override
+  bool get isDemo => false;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<PrinterStatus> status() async => PrinterStatus.error;
+
+  @override
+  Future<PrintResult> printTicket(ReceiptTicket ticket) async =>
+      throw PrinterException(reason);
+
+  @override
+  Future<PrintResult> printTest() async => throw PrinterException(reason);
+
+  @override
+  Future<void> dispose() async {}
 }

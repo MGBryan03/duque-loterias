@@ -1,7 +1,9 @@
 import 'printer_service.dart';
 
-/// Implementação genérica ESC/POS. Serve como base para os drivers de cada
-/// fabricante, que apenas ajustam largura, cabeçalho e densidade.
+/// Monta o layout ESC/POS em memória. NÃO toca hardware: serve de base para
+/// os drivers de fabricante e de pré-visualização em tela. Por isso todo
+/// resultado sai com `physicallyPrinted: false` — quem imprime de verdade é
+/// o driver nativo (ver native_channel.dart).
 class GenericPrinterService implements PrinterService {
   GenericPrinterService({
     this.sdkCode = 'COMPROVANTE_PADRAO',
@@ -19,11 +21,14 @@ class GenericPrinterService implements PrinterService {
   bool _initialized = false;
 
   @override
-  Future<void> initialize() async => _initialized = true;
+  bool get isDemo => false;
 
   @override
-  Future<PrinterStatus> status() async =>
-      _initialized ? PrinterStatus.ready : PrinterStatus.unknown;
+  Future<void> initialize() async => _initialized = true;
+
+  /// Sem hardware por trás, o estado físico é desconhecido — nunca "ready".
+  @override
+  Future<PrinterStatus> status() async => PrinterStatus.unknown;
 
   String _center(String text) {
     if (text.length >= columns) return text.substring(0, columns);
@@ -36,8 +41,10 @@ class GenericPrinterService implements PrinterService {
     return space > 0 ? '$left${' ' * space}$right' : '$left $right';
   }
 
-  @override
-  Future<ReceiptLayout> printTicket(ReceiptTicket t) async {
+  ReceiptLayout buildTicketLayout(ReceiptTicket t) {
+    final hash = t.securityHash.length >= 16
+        ? t.securityHash.substring(0, 16)
+        : t.securityHash;
     final lines = <String>[
       ...header.map(_center),
       divider * columns,
@@ -54,7 +61,7 @@ class GenericPrinterService implements PrinterService {
       divider * columns,
       _center('CODIGO DE VERIFICACAO'),
       _center(t.verificationCode),
-      _center(t.securityHash.substring(0, 16)),
+      _center(hash),
       divider * columns,
       _center('Consulte a autenticidade'),
       _center('pelo QR Code'),
@@ -68,12 +75,11 @@ class GenericPrinterService implements PrinterService {
     );
   }
 
-  @override
-  Future<ReceiptLayout> printTest() async => ReceiptLayout(
+  ReceiptLayout buildTestLayout() => ReceiptLayout(
         sdkCode: sdkCode,
         columns: columns,
         lines: [
-          ..._testHeader(),
+          ...header.map(_center),
           divider * columns,
           _center('IMPRESSAO DE TESTE'),
           _center('SDK $sdkCode'),
@@ -82,7 +88,25 @@ class GenericPrinterService implements PrinterService {
         qrPayload: 'test:$sdkCode',
       );
 
-  List<String> _testHeader() => header.map(_center).toList();
+  @override
+  Future<PrintResult> printTicket(ReceiptTicket ticket) async {
+    if (!_initialized) await initialize();
+    return PrintResult(
+      layout: buildTicketLayout(ticket),
+      physicallyPrinted: false,
+      isDemo: false,
+    );
+  }
+
+  @override
+  Future<PrintResult> printTest() async {
+    if (!_initialized) await initialize();
+    return PrintResult(
+      layout: buildTestLayout(),
+      physicallyPrinted: false,
+      isDemo: false,
+    );
+  }
 
   @override
   Future<void> dispose() async => _initialized = false;

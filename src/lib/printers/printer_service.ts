@@ -105,19 +105,33 @@ export function shortHash(hash: string, size = 16): string {
   return hash?.slice(0, size).toUpperCase();
 }
 
-
-
-
-
-
-
 // Mapeamento limpo para evitar erros de acentuação em fontes nativas de mini-impressoras POS
 const ANIMAIS_BOBINA: Record<number, string> = {
-  1: "Avestruz", 2: "Aguia",    3: "Burro",    4: "Borboleta", 5: "Cachorro",
-  6: "Cabra",    7: "Carneiro", 8: "Camelo",   9: "Cobra",    10: "Coelho",
-  11: "Cavalo",  12: "Elefante",13: "Galo",     14: "Gato",    15: "Jacare",
-  16: "Leao",    17: "Macaco",  18: "Porco",    19: "Pavao",   20: "Peru",
-  21: "Touro",   22: "Tigre",   23: "Urso",     24: "Veado",   25: "Vaca"
+  1: "Avestruz",
+  2: "Aguia",
+  3: "Burro",
+  4: "Borboleta",
+  5: "Cachorro",
+  6: "Cabra",
+  7: "Carneiro",
+  8: "Camelo",
+  9: "Cobra",
+  10: "Coelho",
+  11: "Cavalo",
+  12: "Elefante",
+  13: "Galo",
+  14: "Gato",
+  15: "Jacare",
+  16: "Leao",
+  17: "Macaco",
+  18: "Porco",
+  19: "Pavao",
+  20: "Peru",
+  21: "Touro",
+  22: "Tigre",
+  23: "Urso",
+  24: "Veado",
+  25: "Vaca",
 };
 
 // Descobre o animal com base na dezena final do número sorteado (Regra oficial)
@@ -130,13 +144,13 @@ function obterBichoDoNumero(numeroText: string): string {
 }
 interface SorteioHorario {
   horario_nome: string; // Ex: "PTSP 10h", "PT 11h"
-  numeros: string[];    // Array com os 7 números sorteados (Ex: ["6805", "3439", "0040", ...])
+  numeros: string[]; // Array com os 7 números sorteados (Ex: ["6805", "3439", "0040", ...])
 }
 
 // FORMATADOR DE SINAL: Transforma a lista de sorteios no texto condensado para a Gertec/Sunmi
 export function gerarLayoutResultadosBobina(
   dataSorteio: string, // Ex: "05/10/2026"
-  listaSorteios: SorteioHorario[]
+  listaSorteios: SorteioHorario[],
 ): string {
   const linhas: string[] = [];
 
@@ -157,7 +171,7 @@ export function gerarLayoutResultadosBobina(
 
     sorteio.numeros.forEach((num, index) => {
       const premioPrefixo = `${index + 1}. `; // Ex: "1. "
-      
+
       // Regra visual da sua foto: do 1º ao 5º prêmio exibe o Bicho ao lado
       if (index < 5) {
         const bichoFormatado = obterBichoDoNumero(num); // Ex: "2 Aguia"
@@ -179,7 +193,7 @@ export function gerarLayoutResultadosBobina(
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit"
+    second: "2-digit",
   });
   linhas.push(`IMPRESSO EM: ${dataHoraAgora}`);
   linhas.push("\n\n\n"); // Avanço de papel para o cambista cortar a bobina

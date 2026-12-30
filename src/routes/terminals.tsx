@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { requireStaff } from "@/lib/require-staff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Printer, Signal } from "lucide-react";
@@ -10,15 +11,16 @@ import { dt, friendlyError, relative } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/terminals")({
+  beforeLoad: requireStaff,
   head: () => ({
     meta: [
-      { title: "Terminais POS — Sorteios Core" },
+      { title: "Terminais POS — Duque Loterias" },
       {
         name: "description",
         content:
           "Grade de monitoramento dos terminais POS: status, latência, heartbeat, versão e impressora.",
       },
-      { property: "og:title", content: "Terminais POS — Sorteios Core" },
+      { property: "og:title", content: "Terminais POS — Duque Loterias" },
       {
         property: "og:description",
         content: "Monitore status, latência e impressora de cada terminal da operação.",
@@ -30,10 +32,11 @@ export const Route = createFileRoute("/terminals")({
 
 function TerminalsPage() {
   const qc = useQueryClient();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isStaff } = useAuth();
 
   const { data, isLoading } = useQuery({
     queryKey: ["terminals"],
+    enabled: isStaff,
     refetchInterval: 10000,
     queryFn: async () => {
       const { data, error } = await supabase

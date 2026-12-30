@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { requireStaff } from "@/lib/require-staff";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -20,14 +21,16 @@ import { dt, friendlyError } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/draws/")({
+  beforeLoad: requireStaff,
   head: () => ({
     meta: [
-      { title: "Concursos — Sorteios Core" },
+      { title: "Concursos — Duque Loterias" },
       {
         name: "description",
-        content: "Crie, acompanhe e encerre concursos com janelas de abertura, fechamento e sorteio.",
+        content:
+          "Crie, acompanhe e encerre concursos com janelas de abertura, fechamento e sorteio.",
       },
-      { property: "og:title", content: "Concursos — Sorteios Core" },
+      { property: "og:title", content: "Concursos — Duque Loterias" },
       {
         property: "og:description",
         content: "Janelas de aposta, travamento e publicação de resultado em um só lugar.",
@@ -39,7 +42,7 @@ export const Route = createFileRoute("/draws/")({
 
 function DrawsPage() {
   const qc = useQueryClient();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isStaff } = useAuth();
   const [open, setOpen] = useState(false);
   const [typeId, setTypeId] = useState("");
   const [code, setCode] = useState("");
@@ -47,6 +50,7 @@ function DrawsPage() {
 
   const types = useQuery({
     queryKey: ["lottery-types"],
+    enabled: isStaff,
     queryFn: async () => {
       const { data, error } = await supabase.from("lottery_types").select("*").order("code");
       if (error) throw error;
@@ -56,6 +60,7 @@ function DrawsPage() {
 
   const draws = useQuery({
     queryKey: ["draws"],
+    enabled: isStaff,
     refetchInterval: 20000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -134,10 +139,7 @@ function DrawsPage() {
             />
           </div>
           <div className="sm:col-span-4">
-            <Button
-              disabled={!typeId || !code || create.isPending}
-              onClick={() => create.mutate()}
-            >
+            <Button disabled={!typeId || !code || create.isPending} onClick={() => create.mutate()}>
               {create.isPending ? "Criando…" : "Criar concurso"}
             </Button>
           </div>

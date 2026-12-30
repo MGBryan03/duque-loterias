@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/sorteios-core/backend/internal/domain"
+	"github.com/MGBryan03/duque-loterias/backend/go/internal/domain"
 )
 
 type Repository struct {

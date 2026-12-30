@@ -79,17 +79,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Sorteios Core — Plataforma operacional" },
+      { title: "Duque Loterias — Portal administrativo" },
       {
         name: "description",
-        content:
-          "Plataforma operacional para sorteios autorizados: concursos, terminais POS, bilhetes auditáveis e motor de sorteio verificável.",
+        content: "Portal administrativo da Duque Loterias. Acesso restrito a contas autorizadas.",
       },
-      { property: "og:title", content: "Sorteios Core — Plataforma operacional" },
+      { property: "og:title", content: "Duque Loterias — Portal administrativo" },
       {
         property: "og:description",
-        content:
-          "Concursos, terminais POS, bilhetes auditáveis e motor de sorteio verificável em uma única plataforma.",
+        content: "Portal administrativo da Duque Loterias. Acesso restrito a contas autorizadas.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

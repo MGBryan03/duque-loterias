@@ -1,4 +1,4 @@
-module github.com/sorteios-core/backend
+module github.com/MGBryan03/duque-loterias/backend/go
 
 go 1.23
 

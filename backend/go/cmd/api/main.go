@@ -10,10 +10,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sorteios-core/backend/internal/config"
-	"github.com/sorteios-core/backend/internal/health"
-	"github.com/sorteios-core/backend/internal/httpapi"
-	"github.com/sorteios-core/backend/internal/repository"
+	"github.com/MGBryan03/duque-loterias/backend/go/internal/auth"
+	"github.com/MGBryan03/duque-loterias/backend/go/internal/config"
+	"github.com/MGBryan03/duque-loterias/backend/go/internal/health"
+	"github.com/MGBryan03/duque-loterias/backend/go/internal/httpapi"
+	"github.com/MGBryan03/duque-loterias/backend/go/internal/repository"
 )
 
 func iniciarAgendadorSorteios(repo *repository.Repository) {
@@ -43,6 +44,19 @@ func main() {
 		log.Fatalf("configuracao invalida: %v", err)
 	}
 
+	// Fail closed: sem verificador JWT válido o serviço não sobe.
+	verifier, err := auth.NewVerifier(auth.Config{
+		JWKSURL:      cfg.JWKSURL,
+		HMACSecret:   []byte(cfg.JWTHMACSecret),
+		Issuer:       cfg.JWTIssuer,
+		Audience:     cfg.JWTAudience,
+		Leeway:       cfg.JWTLeeway,
+		JWKSCacheTTL: cfg.JWKSCacheTTL,
+	})
+	if err != nil {
+		log.Fatalf("autenticacao invalida: %v", err)
+	}
+
 	ctx := context.Background()
 	repo, err := repository.New(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -58,7 +72,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewServer(repo, registry).Router(cfg.RequestTimeout),
+		Handler:           httpapi.NewServer(repo, registry, verifier).Router(cfg.RequestTimeout),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

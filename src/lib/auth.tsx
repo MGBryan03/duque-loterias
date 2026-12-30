@@ -1,13 +1,21 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-
-export type AppRole = "SUPER_ADMIN" | "ADMIN" | "OPERATOR" | "RETAILER" | "AUDITOR" | "USER";
+import { isAdminRole, isStaffRole, type AppRole } from "@/lib/roles";
 
 interface AuthState {
   session: Session | null;
   user: User | null;
   roles: AppRole[];
+  /** true até a sessão real e os papéis serem resolvidos no servidor. */
   loading: boolean;
   isAdmin: boolean;
   isStaff: boolean;
@@ -16,56 +24,75 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
-// OBJETO MOCK: Cria um usuário administrador falso local de alta segurança
-const MOCK_USER: User = {
-  id: "00000000-0000-0000-0000-000000000001",
-  aud: "authenticated",
-  role: "authenticated",
-  email: "administrador@gmail.com",
-  app_metadata: {},
-  user_metadata: {},
-  audiences: [],
-  created_at: new Date().toISOString()
-};
-
-const MOCK_SESSION: Session = {
-  access_token: "mock-token-sucesso-banca-core",
-  token_type: "bearer",
-  expires_in: 3600,
-  refresh_token: "mock-refresh",
-  user: MOCK_USER
-};
-
+/**
+ * Sessão real do Supabase Auth. Não existe usuario/sessão fictícios:
+ * sem login valido, `session` é null e as telas do portal ficam bloqueadas.
+ * Os papéis vêm da tabela `user_roles` (RLS no servidor é a autoridade;
+ * o frontend apenas reflete o que o servidor devolveu).
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // Força o sistema a iniciar logado como ADMIN sem travar no carregamento
-  const [session, setSession] = useState<Session | null>(MOCK_SESSION);
-  const [roles, setRoles] = useState<AppRole[]>(["SUPER_ADMIN", "ADMIN"]);
-  const [loading, setLoading] = useState(false); // Mantém em false para liberar a tela na hora
+  const [session, setSession] = useState<Session | null>(null);
+  const [roles, setRoles] = useState<AppRole[]>([]);
+  const [loading, setLoading] = useState(true);
+  const requestRef = useRef(0);
 
   useEffect(() => {
-    // Escuta o Supabase sem bloquear a inicialização local
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (next) {
-        setSession(next);
+    let active = true;
+
+    async function applySession(next: Session | null) {
+      const requestId = ++requestRef.current;
+      if (!next) {
+        if (active && requestId === requestRef.current) {
+          setSession(null);
+          setRoles([]);
+          setLoading(false);
+        }
+        return;
       }
+      // Mantém `loading` até os papéis chegarem: nenhuma tela libera
+      // com sessão mas sem permissão confirmada pelo servidor.
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", next.user.id);
+      if (!active || requestId !== requestRef.current) return;
+      setSession(next);
+      // Falha ao ler papéis = nenhum papel (fail-closed), nunca admin.
+      setRoles(error ? [] : (data ?? []).map((r) => r.role as AppRole));
+      setLoading(false);
+    }
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => applySession(data.session))
+      .catch(() => applySession(null));
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      void applySession(next);
     });
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   const value = useMemo<AuthState>(() => {
+    const isAdmin = isAdminRole(roles);
+    const isStaff = isStaffRole(roles);
     return {
       session,
-      user: session?.user ?? MOCK_USER,
+      user: session?.user ?? null,
       roles,
-      loading: false, // Garante que a tela nunca trave no loading
-      isAdmin: true,  // Força acesso liberado ao Painel Administrativo e SDK
-      isStaff: true,
+      loading,
+      isAdmin,
+      isStaff,
       signOut: async () => {
+        await supabase.auth.signOut();
         setSession(null);
         setRoles([]);
       },
     };
-  }, [session, roles]);
+  }, [session, roles, loading]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

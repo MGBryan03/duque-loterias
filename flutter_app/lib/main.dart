@@ -2,21 +2,72 @@ import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
 import 'core/app_config.dart';
+import 'core/session.dart';
+import 'screens/login_screen.dart';
 import 'screens/pos_screen.dart';
 
 void main() {
-  runApp(const SorteiosPosApp());
+  runApp(const DuqueLoteriasPosApp());
 }
 
-class SorteiosPosApp extends StatelessWidget {
-  const SorteiosPosApp({super.key});
+/// Fluxo fail closed:
+/// 1. configuração incompleta/insegura → tela de erro de configuração;
+/// 2. sem sessão válida do operador → tela de login (sem atalho demo);
+/// 3. só então a tela de venda, com token vindo do login em tempo de
+///    execução — nenhuma credencial/sessão embutida no build.
+class DuqueLoteriasPosApp extends StatefulWidget {
+  const DuqueLoteriasPosApp({super.key, this.config = AppConfig.fromEnvironment});
+
+  final AppConfig config;
+
+  @override
+  State<DuqueLoteriasPosApp> createState() => _DuqueLoteriasPosAppState();
+}
+
+class _DuqueLoteriasPosAppState extends State<DuqueLoteriasPosApp> {
+  final InMemorySessionStore _sessionStore = InMemorySessionStore();
+  late final AuthService _auth = authServiceFor(widget.config);
+  late final ApiClient _api =
+      ApiClient(config: widget.config, sessionStore: _sessionStore);
+
+  @override
+  void dispose() {
+    _api.close();
+    super.dispose();
+  }
+
+  bool get _loggedIn {
+    final session = _sessionStore.current;
+    return session != null && session.isValidAt(DateTime.now());
+  }
 
   @override
   Widget build(BuildContext context) {
-    const config = AppConfig.fromEnvironment;
+    final config = widget.config;
+    final Widget home;
+    if (!config.isConfigured) {
+      home = _ConfigErrorScreen(problems: config.problems);
+    } else if (!_loggedIn) {
+      home = LoginScreen(
+        auth: _auth,
+        terminalCode: config.terminalCode,
+        onLoggedIn: (session) => setState(() => _sessionStore.save(session)),
+      );
+    } else {
+      home = PosScreen(
+        api: _api,
+        sdkCode: config.sdkCode,
+        terminalId: config.terminalId,
+        terminalCode: config.terminalCode,
+        drawId: config.drawId,
+        drawCode: config.drawCode.isEmpty ? '—' : config.drawCode,
+        allowDemoPrinter: config.demoMode,
+        onLogout: () => setState(_sessionStore.clear),
+      );
+    }
 
     return MaterialApp(
-      title: 'Sorteios Core POS',
+      title: 'Duque Loterias POS',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF00B3A4),
@@ -24,15 +75,35 @@ class SorteiosPosApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: PosScreen(
-        // O token de sessão vem do fluxo de login do operador; aqui fica o
-        // ponto de integração com o provedor de identidade.
-        api: ApiClient(config: config, accessToken: const String.fromEnvironment('ACCESS_TOKEN')),
-        sdkCode: const String.fromEnvironment('SDK_CODE', defaultValue: 'COMPROVANTE_PADRAO'),
-        terminalId: const String.fromEnvironment('TERMINAL_ID'),
-        terminalCode: config.terminalCode,
-        drawId: const String.fromEnvironment('DRAW_ID'),
-        drawCode: const String.fromEnvironment('DRAW_CODE', defaultValue: '—'),
+      home: home,
+    );
+  }
+}
+
+class _ConfigErrorScreen extends StatelessWidget {
+  const _ConfigErrorScreen({required this.problems});
+
+  final List<String> problems;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Duque Loterias POS')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Terminal não configurado',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'O acesso está bloqueado até o suporte/admin corrigir a '
+            'configuração deste terminal:',
+          ),
+          const SizedBox(height: 12),
+          for (final problem in problems) Text('• $problem'),
+        ],
       ),
     );
   }

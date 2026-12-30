@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { requireStaff } from "@/lib/require-staff";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -11,15 +12,16 @@ import { brl, countdown, dt, friendlyError } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/draws/$id")({
+  beforeLoad: requireStaff,
   head: () => ({
     meta: [
-      { title: "Motor de sorteio — Sorteios Core" },
+      { title: "Motor de sorteio — Duque Loterias" },
       {
         name: "description",
         content:
           "Painel do motor de sorteio: travamento do concurso, hash dos bilhetes, geração do resultado e publicação auditável.",
       },
-      { property: "og:title", content: "Motor de sorteio — Sorteios Core" },
+      { property: "og:title", content: "Motor de sorteio — Duque Loterias" },
       {
         property: "og:description",
         content: "Trave o concurso, gere o hash dos bilhetes e publique um resultado verificável.",
@@ -34,7 +36,7 @@ const FLOW = ["OPEN", "CLOSING", "CLOSED", "DRAWING", "DRAWN"] as const;
 function DrawEnginePage() {
   const { id } = Route.useParams();
   const qc = useQueryClient();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isStaff } = useAuth();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -44,6 +46,7 @@ function DrawEnginePage() {
 
   const draw = useQuery({
     queryKey: ["draw", id],
+    enabled: isStaff,
     refetchInterval: 8000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -58,6 +61,7 @@ function DrawEnginePage() {
 
   const tickets = useQuery({
     queryKey: ["draw-tickets", id],
+    enabled: isStaff,
     refetchInterval: 8000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -71,6 +75,7 @@ function DrawEnginePage() {
 
   const logs = useQuery({
     queryKey: ["draw-logs", id],
+    enabled: isStaff,
     refetchInterval: 8000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -84,7 +89,7 @@ function DrawEnginePage() {
     },
   });
 
-  const run = (fn: "lock_draw" | "execute_draw", label: string) =>
+  const useDrawMutation = (fn: "lock_draw" | "execute_draw", label: string) =>
     useMutation({
       mutationFn: async () => {
         const { error } = await supabase.rpc(fn, { _draw_id: id });
@@ -98,8 +103,8 @@ function DrawEnginePage() {
       onError: (e: Error) => toast.error(friendlyError(e.message)),
     });
 
-  const lock = run("lock_draw", "Concurso travado e hash dos bilhetes gerado");
-  const execute = run("execute_draw", "Resultado gerado e publicado");
+  const lock = useDrawMutation("lock_draw", "Concurso travado e hash dos bilhetes gerado");
+  const execute = useDrawMutation("execute_draw", "Resultado gerado e publicado");
 
   const d = draw.data;
   const volume = (tickets.data ?? []).reduce((s, t) => s + Number(t.amount), 0);

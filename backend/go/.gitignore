@@ -1,0 +1,4 @@
+# Segredos de servidor nunca entram no repositório.
+.env
+.env.*
+!.env.example

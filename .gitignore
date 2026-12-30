@@ -35,3 +35,8 @@ dist-ssr
 # Aplicativo
 dist-app/
 
+
+# Ambiente / segredos (nunca versionar valores)
+.env
+.env.*
+!.env.example

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { requireStaff } from "@/lib/require-staff";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,19 +7,29 @@ import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { Trophy, Calendar, CheckCircle2, RefreshCw, FileText, Printer } from "lucide-react";
 import { dt, friendlyError } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth";
+import { ShieldAlert } from "lucide-react";
 
 export const Route = createFileRoute("/results")({
+  beforeLoad: requireStaff,
   head: () => ({
     meta: [
-      { title: "Resultados publicados — Sorteios Core" },
+      { title: "Resultados publicados — Duque Loterias" },
       {
         name: "description",
-        content: "Resultados publicados com hash do conjunto de bilhetes e hash do resultado para conferência.",
+        content:
+          "Resultados publicados com hash do conjunto de bilhetes e hash do resultado para conferência.",
       },
     ],
   }),
@@ -34,23 +45,59 @@ interface Prize {
 }
 
 const ANIMAIS_BICHO: Record<number, { nome: string; emoji: string }> = {
-  1: { nome: "Avestruz", emoji: "🦩" }, 2: { nome: "Águia", emoji: "🦅" }, 3: { nome: "Burro", emoji: "🦏" },
-  4: { nome: "Borboleta", emoji: "🦋" }, 5: { nome: "Cachorro", emoji: "🐶" }, 6: { nome: "Cabra", emoji: "🐐" },
-  7: { nome: "Carneiro", emoji: "🐑" }, 8: { nome: "Camelo", emoji: "🐪" }, 9: { nome: "Cobra", emoji: "🐍" },
-  10: { nome: "Coelho", emoji: "🐰" }, 11: { nome: "Cavalo", emoji: "🐴" }, 12: { nome: "Elefante", emoji: "🐘" },
-  13: { nome: "Galo", emoji: "🐓" }, 14: { nome: "Gato", emoji: "🐱" }, 15: { nome: "Jacaré", emoji: "🐊" },
-  16: { nome: "Leão", emoji: "🦁" }, 17: { nome: "Macaco", emoji: "🐒" }, 18: { nome: "Porco", emoji: "🐷" },
-  19: { nome: "Pavão", emoji: "🦚" }, 20: { nome: "Peru", emoji: "🦃" }, 21: { nome: "Touro", emoji: "🐂" },
-  22: { nome: "Tigre", emoji: "🐯" }, 23: { nome: "Urso", emoji: "🐻" }, 24: { nome: "Veado", emoji: "🦌" },
-  25: { nome: "Vaca", emoji: "🐄" }
+  1: { nome: "Avestruz", emoji: "🦩" },
+  2: { nome: "Águia", emoji: "🦅" },
+  3: { nome: "Burro", emoji: "🦏" },
+  4: { nome: "Borboleta", emoji: "🦋" },
+  5: { nome: "Cachorro", emoji: "🐶" },
+  6: { nome: "Cabra", emoji: "🐐" },
+  7: { nome: "Carneiro", emoji: "🐑" },
+  8: { nome: "Camelo", emoji: "🐪" },
+  9: { nome: "Cobra", emoji: "🐍" },
+  10: { nome: "Coelho", emoji: "🐰" },
+  11: { nome: "Cavalo", emoji: "🐴" },
+  12: { nome: "Elefante", emoji: "🐘" },
+  13: { nome: "Galo", emoji: "🐓" },
+  14: { nome: "Gato", emoji: "🐱" },
+  15: { nome: "Jacaré", emoji: "🐊" },
+  16: { nome: "Leão", emoji: "🦁" },
+  17: { nome: "Macaco", emoji: "🐒" },
+  18: { nome: "Porco", emoji: "🐷" },
+  19: { nome: "Pavão", emoji: "🦚" },
+  20: { nome: "Peru", emoji: "🦃" },
+  21: { nome: "Touro", emoji: "🐂" },
+  22: { nome: "Tigre", emoji: "🐯" },
+  23: { nome: "Urso", emoji: "🐻" },
+  24: { nome: "Veado", emoji: "🦌" },
+  25: { nome: "Vaca", emoji: "🐄" },
 };
 
 const ANIMAIS_BOBINA_LIMPO: Record<number, string> = {
-  1: "Avestruz", 2: "Aguia", 3: "Burro", 4: "Borboleta", 5: "Cachorro",
-  6: "Cabra", 7: "Carneiro", 8: "Camelo", 9: "Cobra", 10: "Coelho",
-  11: "Cavalo", 12: "Elefante", 13: "Galo", 14: "Gato", 15: "Jacare",
-  16: "Leao", 17: "Macaco", 18: "Porco", 19: "Pavao", 20: "Peru",
-  21: "Touro", 22: "Tigre", 23: "Urso", 24: "Veado", 25: "Vaca"
+  1: "Avestruz",
+  2: "Aguia",
+  3: "Burro",
+  4: "Borboleta",
+  5: "Cachorro",
+  6: "Cabra",
+  7: "Carneiro",
+  8: "Camelo",
+  9: "Cobra",
+  10: "Coelho",
+  11: "Cavalo",
+  12: "Elefante",
+  13: "Galo",
+  14: "Gato",
+  15: "Jacare",
+  16: "Leao",
+  17: "Macaco",
+  18: "Porco",
+  19: "Pavao",
+  20: "Peru",
+  21: "Touro",
+  22: "Tigre",
+  23: "Urso",
+  24: "Veado",
+  25: "Vaca",
 };
 
 function obterGrupoPorDezena(dezenaStr: string): number {
@@ -95,6 +142,7 @@ function emitirLayoutImpressaoBobina(codigoConcurso: string, listaPremios: Prize
 }
 function ResultsPage() {
   const qc = useQueryClient();
+  const { isAdmin, isStaff } = useAuth();
 
   const [concursoSelecionado, setConcursoSelecionado] = useState("");
   const [m1, setM1] = useState("");
@@ -107,6 +155,7 @@ function ResultsPage() {
 
   const resultsQuery = useQuery({
     queryKey: ["results-published"],
+    enabled: isStaff,
     refetchInterval: 30000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -121,6 +170,7 @@ function ResultsPage() {
 
   const pendentesQuery = useQuery({
     queryKey: ["draws-pendentes-adm-manual"],
+    enabled: isAdmin,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("draws")
@@ -133,7 +183,8 @@ function ResultsPage() {
   });
 
   useEffect(() => {
-    const soma = Number(m1 || 0) + Number(m2 || 0) + Number(m3 || 0) + Number(m4 || 0) + Number(m5 || 0);
+    const soma =
+      Number(m1 || 0) + Number(m2 || 0) + Number(m3 || 0) + Number(m4 || 0) + Number(m5 || 0);
     if (soma > 0) {
       const stringSoma = String(soma).padStart(4, "0");
       setM6(stringSoma.slice(-4));
@@ -142,10 +193,10 @@ function ResultsPage() {
     }
   }, [m1, m2, m3, m4, m5]);
 
-
   // MUTAÇÃO REVISADA: Utiliza a RPC dedicada que persiste o resultado ignorando travas de acúmulo
   const salvarResultadoMutation = useMutation({
     mutationFn: async () => {
+      if (!isAdmin) throw new Error("Somente ADMIN ou SUPER_ADMIN podem publicar resultados");
       if (!concursoSelecionado) throw new Error("Selecione um concurso pendente");
 
       // 🎨 CORREÇÃO CIRÚRGICA: Permite que o 7º prêmio seja salvo com 3 dígitos (padrão tradicional de rua)
@@ -155,11 +206,10 @@ function ResultsPage() {
         if (posicaoNaGrade === 7) {
           if (m.length !== 3) throw new Error(`O 7º prêmio deve conter exatamente 3 dígitos`);
         } else {
-          if (m.length !== 4) throw new Error(`O ${posicaoNaGrade}º prêmio deve conter exatamente 4 dígitos`);
+          if (m.length !== 4)
+            throw new Error(`O ${posicaoNaGrade}º prêmio deve conter exatamente 4 dígitos`);
         }
       });
-
-
 
       const premiosCalculados: Prize[] = milharesArray.map((m, idx) => {
         const centena = m.slice(-3);
@@ -171,18 +221,18 @@ function ResultsPage() {
           milhar: m,
           centena: centena,
           dezena: dezena,
-          grupo: grupo
+          grupo: grupo,
         };
       });
 
       const resultadoFinalJSON = {
-        prizes: premiosCalculados
+        prizes: premiosCalculados,
       };
 
       // Força a inserção através da procedure bypass
       const { error } = await supabase.rpc("force_save_result", {
         _draw_id: concursoSelecionado,
-        _result: resultadoFinalJSON
+        _result: resultadoFinalJSON,
       });
 
       if (error) throw error;
@@ -190,98 +240,147 @@ function ResultsPage() {
     onSuccess: () => {
       toast.success("Extração publicada e ganhadores apurados com sucesso!");
       setConcursoSelecionado("");
-      setM1(""); setM2(""); setM3(""); setM4(""); setM5(""); setM6(""); setM7("");
+      setM1("");
+      setM2("");
+      setM3("");
+      setM4("");
+      setM5("");
+      setM6("");
+      setM7("");
       qc.invalidateQueries({ queryKey: ["results-published"] });
       qc.invalidateQueries({ queryKey: ["draws-pendentes"] });
     },
     onError: (e: Error) => toast.error(friendlyError(e.message)),
   });
   return (
-    <AppShell title="Central de Resultados e Extrações" subtitle="Publicações auditáveis e apuração de bilhetes premiados">
+    <AppShell
+      title="Central de Resultados e Extrações"
+      subtitle="Publicações auditáveis e apuração de bilhetes premiados"
+    >
       <div className="space-y-6">
-
-        <div className="panel space-y-4 p-5 border border-primary/20 bg-primary/5 rounded-xl">
-          <div className="flex items-center gap-2 border-b pb-2 border-primary/10">
-            <Trophy className="size-5 text-primary" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-primary">Inserir e Publicar Resultado Oficial</h2>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-4 items-end">
-            <div className="space-y-1.5 md:col-span-2">
-              <Label htmlFor="concurso-select" className="text-xs font-bold text-muted-foreground uppercase">Selecionar Concurso Aberto/Encerrado</Label>
-              <Select value={concursoSelecionado} onValueChange={setConcursoSelecionado}>
-                <SelectTrigger id="concurso-select" className="bg-background">
-                  <SelectValue placeholder="Escolha o concurso para apurar" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(pendentesQuery.data ?? []).map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.code} — {p.lottery_types?.name || "Bicho"} ({p.status})
-                    </SelectItem>
-                  ))}
-                  {(pendentesQuery.data ?? []).length === 0 && (
-                    <SelectItem value="disabled" disabled>Nenhum concurso pendente hoje</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="md:col-span-2 text-right">
-              <Button
-                size="sm"
-                variant="outline"
-                type="button"
-                className="h-9 gap-1.5 text-xs font-semibold"
-                onClick={() => qc.invalidateQueries({ queryKey: ["draws-pendentes"] })}
-              >
-                <RefreshCw className="size-3.5" /> Atualizar Concursos
-              </Button>
+        {!isAdmin ? (
+          <div className="panel flex items-start gap-3 p-5">
+            <ShieldAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
+            <div>
+              <p className="text-sm font-medium">Publicação restrita</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Somente ADMIN ou SUPER_ADMIN podem inserir e publicar resultados. Você pode
+                consultar os resultados já publicados abaixo.
+              </p>
             </div>
           </div>
+        ) : (
+          <div className="panel space-y-4 p-5 border border-primary/20 bg-primary/5 rounded-xl">
+            <div className="flex items-center gap-2 border-b pb-2 border-primary/10">
+              <Trophy className="size-5 text-primary" />
+              <h2 className="text-sm font-bold uppercase tracking-wider text-primary">
+                Inserir e Publicar Resultado Oficial
+              </h2>
+            </div>
 
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 md:grid-cols-7 pt-2">
-            {[
-              { label: "1º Prêmio", val: m1, set: setM1, holder: "Milhar 1" },
-              { label: "2º Prêmio", val: m2, set: setM2, holder: "Milhar 2" },
-              { label: "3º Prêmio", val: m3, set: setM3, holder: "Milhar 3" },
-              { label: "4º Prêmio", val: m4, set: setM4, holder: "Milhar 4" },
-              { label: "5º Prêmio", val: m5, set: setM5, holder: "Milhar 5" },
-              { label: "6º Prêmio (Soma)", val: m6, set: setM6, holder: "Automático", dis: true },
-              { label: "7º Prêmio", val: m7, set: setM7, holder: "3 dígitos", maxLen: 3 },
-
-
-            ].map((p, idx) => (
-              <div key={idx} className="space-y-1.5">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">{p.label}</Label>
-                <Input
-                  placeholder={p.holder}
-                  maxLength={p.maxLen || 4}
-
-                  inputMode="numeric"
-                  className={cn(
-                    "font-mono font-bold text-center text-md h-10 tracking-widest",
-                    p.dis ? "bg-muted/60 text-primary border-primary/20" : "bg-background text-foreground"
-                  )}
-                  value={p.val}
-                  disabled={p.dis || !concursoSelecionado}
-                  onChange={(e) => p.set(e.target.value.replace(/\D/g, ""))}
-                />
+            <div className="grid gap-4 md:grid-cols-4 items-end">
+              <div className="space-y-1.5 md:col-span-2">
+                <Label
+                  htmlFor="concurso-select"
+                  className="text-xs font-bold text-muted-foreground uppercase"
+                >
+                  Selecionar Concurso Aberto/Encerrado
+                </Label>
+                <Select value={concursoSelecionado} onValueChange={setConcursoSelecionado}>
+                  <SelectTrigger id="concurso-select" className="bg-background">
+                    <SelectValue placeholder="Escolha o concurso para apurar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(pendentesQuery.data ?? []).map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.code} —{" "}
+                        {(Array.isArray(p.lottery_types)
+                          ? p.lottery_types[0]?.name
+                          : (p.lottery_types as { name?: string } | null)?.name) ||
+                          "Modalidade"}{" "}
+                        ({p.status})
+                      </SelectItem>
+                    ))}
+                    {(pendentesQuery.data ?? []).length === 0 && (
+                      <SelectItem value="disabled" disabled>
+                        Nenhum concurso pendente hoje
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
               </div>
-            ))}
-          </div>
 
-          <Button
-            className="w-full gap-2 font-bold uppercase tracking-wider text-xs h-11 bg-primary hover:bg-primary/90 mt-2 text-white"
-            disabled={salvarResultadoMutation.isPending || !concursoSelecionado || !m1 || !m2 || !m3 || !m4 || !m5}
-            onClick={() => salvarResultadoMutation.mutate()}
-          >
-            <CheckCircle2 className="size-4" />
-            {salvarResultadoMutation.isPending ? "Processando e Calculando Prêmios..." : "Salvar e Apurar Ganhadores do Concurso"}
-          </Button>
-        </div>
+              <div className="md:col-span-2 text-right">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  className="h-9 gap-1.5 text-xs font-semibold"
+                  onClick={() => qc.invalidateQueries({ queryKey: ["draws-pendentes"] })}
+                >
+                  <RefreshCw className="size-3.5" /> Atualizar Concursos
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 md:grid-cols-7 pt-2">
+              {[
+                { label: "1º Prêmio", val: m1, set: setM1, holder: "Milhar 1" },
+                { label: "2º Prêmio", val: m2, set: setM2, holder: "Milhar 2" },
+                { label: "3º Prêmio", val: m3, set: setM3, holder: "Milhar 3" },
+                { label: "4º Prêmio", val: m4, set: setM4, holder: "Milhar 4" },
+                { label: "5º Prêmio", val: m5, set: setM5, holder: "Milhar 5" },
+                { label: "6º Prêmio (Soma)", val: m6, set: setM6, holder: "Automático", dis: true },
+                { label: "7º Prêmio", val: m7, set: setM7, holder: "3 dígitos", maxLen: 3 },
+              ].map((p, idx) => (
+                <div key={idx} className="space-y-1.5">
+                  <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">
+                    {p.label}
+                  </Label>
+                  <Input
+                    placeholder={p.holder}
+                    maxLength={p.maxLen || 4}
+
+                    inputMode="numeric"
+                    className={cn(
+                      "font-mono font-bold text-center text-md h-10 tracking-widest",
+                      p.dis
+                        ? "bg-muted/60 text-primary border-primary/20"
+                        : "bg-background text-foreground",
+                    )}
+                    value={p.val}
+                    disabled={p.dis || !concursoSelecionado}
+                    onChange={(e) => p.set(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <Button
+              className="w-full gap-2 font-bold uppercase tracking-wider text-xs h-11 bg-primary hover:bg-primary/90 mt-2 text-white"
+              disabled={
+                salvarResultadoMutation.isPending ||
+                !concursoSelecionado ||
+                !m1 ||
+                !m2 ||
+                !m3 ||
+                !m4 ||
+                !m5
+              }
+              onClick={() => salvarResultadoMutation.mutate()}
+            >
+              <CheckCircle2 className="size-4" />
+              {salvarResultadoMutation.isPending
+                ? "Processando e Calculando Prêmios..."
+                : "Salvar e Apurar Ganhadores do Concurso"}
+            </Button>
+          </div>
+        )}
         <div className="flex items-center gap-2 pt-2">
           <Calendar className="size-4 text-muted-foreground" />
-          <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Resultados Publicados</h2>
+          <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+            Resultados Publicados
+          </h2>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
@@ -304,16 +403,22 @@ function ResultsPage() {
 
                 const textoBrutoPOS = emitirLayoutImpressaoBobina(d.code || "SORTEIO", prizesList);
 
-                if ((window as any).AndroidPrinter?.printText) {
-                  (window as any).AndroidPrinter.printText(textoBrutoPOS);
-                  toast.success("Resultado enviado para a maquininha!");
-                } else {
-                  console.log("%c--- REVISÃO DE BOBINA OFFSHORE 58MM ---", "color: #f59e0b; font-weight: bold;");
+                const androidPrinter = (
+                  window as Window & { AndroidPrinter?: { printText: (text: string) => void } }
+                ).AndroidPrinter;
+                if (androidPrinter?.printText) {
+                  androidPrinter.printText(textoBrutoPOS);
+                  toast.success("Resultado enviado para a impressora do terminal.");
+                } else if (import.meta.env.DEV) {
+                  // DEMO apenas em desenvolvimento: nada e impresso.
+                  console.log("[DEMO bobina 58mm — nada foi impresso]");
                   console.log(textoBrutoPOS);
-                  toast.success("Preview impresso no console do navegador!");
+                  toast.info("DEMO: pré-visualização no console. Nada foi impresso.");
+                } else {
+                  toast.error("Impressora não disponível neste dispositivo. Nada foi impresso.");
                 }
-              } catch (err: any) {
-                toast.error(err.message);
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Erro ao imprimir resultado.");
               }
             };
 
@@ -321,7 +426,9 @@ function ResultsPage() {
               <div key={d.id} className="panel p-5 bg-card border rounded-xl shadow-sm space-y-4">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b pb-2 border-border/60">
                   <div className="min-w-0">
-                    <p className="font-mono text-sm font-bold text-primary tracking-wide">{d.code}</p>
+                    <p className="font-mono text-sm font-bold text-primary tracking-wide">
+                      {d.code}
+                    </p>
                     <p className="truncate text-[11px] text-muted-foreground uppercase font-medium">
                       {(d.lottery_types as { name: string }).name}
                     </p>
@@ -346,33 +453,57 @@ function ResultsPage() {
                   <table className="w-full text-xs text-left">
                     <thead className="text-muted-foreground border-b border-border">
                       <tr>
-                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Prêmio</th>
-                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Milhar</th>
-                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Centena</th>
-                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Dezena</th>
-                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">Grupo / Animal</th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">
+                          Prêmio
+                        </th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">
+                          Milhar
+                        </th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">
+                          Centena
+                        </th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">
+                          Dezena
+                        </th>
+                        <th className="py-1.5 font-bold uppercase tracking-wider text-[10px]">
+                          Grupo / Animal
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="font-mono divide-y divide-border/40">
                       {prizesList.map((p) => {
-                        const animalInfo = ANIMAIS_BICHO[Number(p.grupo)] || { nome: "Apurando", emoji: "🎲" };
+                        const animalInfo = ANIMAIS_BICHO[Number(p.grupo)] || {
+                          nome: "Apurando",
+                          emoji: "🎲",
+                        };
                         return (
                           <tr key={p.position} className="hover:bg-muted/10">
-                            <td className="py-2 text-foreground font-sans font-bold">{p.position}º</td>
-                            <td className="py-2 text-primary font-bold tracking-wider">{p.milhar}</td>
+                            <td className="py-2 text-foreground font-sans font-bold">
+                              {p.position}º
+                            </td>
+                            <td className="py-2 text-primary font-bold tracking-wider">
+                              {p.milhar}
+                            </td>
                             <td className="py-2 text-foreground/80">{p.centena}</td>
                             <td className="py-2 text-foreground/80">{p.dezena}</td>
                             <td className="py-2 text-muted-foreground font-sans flex items-center gap-1.5">
                               <span className="text-xs">{animalInfo.emoji}</span>
-                              <span className="font-mono text-[11px]">G-{String(p.grupo).padStart(2, "0")}</span>
-                              <span className="font-medium text-foreground/70">({animalInfo.nome})</span>
+                              <span className="font-mono text-[11px]">
+                                G-{String(p.grupo).padStart(2, "0")}
+                              </span>
+                              <span className="font-medium text-foreground/70">
+                                ({animalInfo.nome})
+                              </span>
                             </td>
                           </tr>
                         );
                       })}
                       {prizesList.length === 0 && (
                         <tr>
-                          <td colSpan={5} className="py-4 text-center text-xs text-muted-foreground italic font-sans">
+                          <td
+                            colSpan={5}
+                            className="py-4 text-center text-xs text-muted-foreground italic font-sans"
+                          >
                             Aguardando a digitação das milhares oficiais pelo administrador...
                           </td>
                         </tr>
@@ -395,7 +526,8 @@ function ResultsPage() {
 
           {(resultsQuery.data ?? []).length === 0 && (
             <div className="lg:col-span-2 panel p-8 text-center text-xs text-muted-foreground italic border-dashed">
-              Nenhum resultado publicado hoje. Selecione um concurso aberto acima para registrar o primeiro sorteio.
+              Nenhum resultado publicado hoje. Selecione um concurso aberto acima para registrar o
+              primeiro sorteio.
             </div>
           )}
         </div>

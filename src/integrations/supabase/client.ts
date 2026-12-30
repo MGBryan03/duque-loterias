@@ -1,17 +1,24 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Credenciais exatas extraídas do seu arquivo de configuração
-const FINAL_URL = "https://nededztdiesuodgpoegr.supabase.co";
-const FINAL_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5lZGVkenRkaWVzdW9kZ3BvZWdyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxNjQ2NTksImV4cCI6MjEwNTc0MDY1OX0.5SzDjHOSUzKqLVDO4FiakDLkgOSVPAR1aKpKnaGQYBk";
+// Configuração somente por variáveis de ambiente (ver .env.example).
+// Nenhuma URL/chave fica hardcoded no código-fonte.
+const SUPABASE_URL = import.meta.env["VITE_SUPABASE_URL"] as string | undefined;
+const SUPABASE_PUBLISHABLE_KEY = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] as
+  string | undefined;
 
-export const supabase = createClient(FINAL_URL, FINAL_KEY, {
+if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+  const missing = [
+    ...(!SUPABASE_URL ? ["VITE_SUPABASE_URL"] : []),
+    ...(!SUPABASE_PUBLISHABLE_KEY ? ["VITE_SUPABASE_PUBLISHABLE_KEY"] : []),
+  ];
+  throw new Error(
+    `Configuração do Supabase ausente: defina ${missing.join(" e ")} no ambiente (ver .env.example).`,
+  );
+}
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
-  },
-  global: {
-    headers: {
-      "apikey": FINAL_KEY,
-    },
   },
 });

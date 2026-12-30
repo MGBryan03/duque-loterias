@@ -31,6 +31,9 @@ export function ReceiptPreview({
 
   return (
     <div className="flex flex-col items-center gap-2">
+      <p className="rounded bg-amber-500/15 px-2 py-1 text-center text-[11px] font-bold uppercase tracking-wider text-amber-600">
+        Amostra DEMO — não é bilhete válido
+      </p>
       <div
         className={cn(
           "receipt-paper w-full px-4 py-4 text-[11px] leading-relaxed shadow-lg",
@@ -93,7 +96,12 @@ export function ReceiptPreview({
 
         {qr ? (
           <div className="mt-3 flex justify-center">
-            <img src={qr} alt="QR Code de verificação do bilhete" width={layout.qrSize} height={layout.qrSize} />
+            <img
+              src={qr}
+              alt="QR Code de verificação do bilhete"
+              width={layout.qrSize}
+              height={layout.qrSize}
+            />
           </div>
         ) : null}
 
